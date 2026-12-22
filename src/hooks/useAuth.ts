@@ -10,7 +10,11 @@ export function useAuth() {
   const [authLoading, setAuthLoading] = useState(true)
 
   const { data: profile, isLoading: profileLoading } = useSWR(user ? `profile_${user.id}` : null, async () => {
-    const { data, error } = await supabase.from('profiles').select('*').eq('id', user!.id).single()
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, name, username, avatar_url, role, provider, language, village, trust_score, badges, created_at')
+      .eq('id', user!.id)
+      .single()
     if (error) throw error
     if (data && data.language && data.language !== i18n.language) {
       i18n.changeLanguage(data.language)

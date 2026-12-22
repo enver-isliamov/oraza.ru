@@ -18,10 +18,10 @@ export const supabase = createClient(
 
 export type Profile = {
   id: string; name: string; username?: string | null; avatar_url?: string | null
-  role: 'user' | 'moderator' | 'admin'; provider: string
+  role: 'user' | 'moderator' | 'admin'; provider?: string
   language?: 'ru' | 'crh'; phone?: string | null
   bio?: string | null; village?: string | null
-  created_at: string; last_login: string
+  created_at: string; last_login?: string
   trust_score?: number; badges?: string[]
 }
 
@@ -77,7 +77,7 @@ export type AuditLogRow = {
   id: string; admin_id: string; action: string
   target_type: string; target_id: string; details?: any
   created_at: string
-  admin?: { name: string; email: string }
+  admin?: { name: string; email?: string }
 }
 
 export type MeetingCommentRow = {

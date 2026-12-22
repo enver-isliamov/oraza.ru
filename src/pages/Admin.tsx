@@ -16,7 +16,7 @@ type MeetRow  = { id: string; village: string; organizer: string; meeting_date: 
 type RitualRow = { id: string; title: string; title_crh?: string; subtitle?: string; subtitle_crh?: string; icon?: string; sort_order?: number }
 type RitualStepRow = { id: number; ritual_id: string; step_order: number; title: string; title_crh?: string; description?: string; description_crh?: string }
 type ReportRow = { id: string; reporter_id: string; target_type: string; target_id: string; reason: string; description?: string; status: string; created_at: string }
-type AuditLogRow = { id: string; admin_id: string; action: string; target_type: string; target_id: string; created_at: string; admin?: { name: string; email: string } }
+type AuditLogRow = { id: string; admin_id: string; action: string; target_type: string; target_id: string; created_at: string; admin?: { name: string; email?: string } }
 
 const fetcher = async (key: string) => {
   const [table, pageStr, limitStr] = key.split(':');
@@ -24,10 +24,13 @@ const fetcher = async (key: string) => {
   const limit = parseInt(limitStr, 10);
   const from = (page - 1) * limit;
   const to = from + limit - 1;
+  const selectColumns = table === 'profiles'
+    ? 'id, name, username, avatar_url, role, provider, created_at'
+    : '*';
 
   const { data, count } = await supabase
     .from(table)
-    .select('*', { count: 'exact' })
+    .select(selectColumns, { count: 'exact' })
     .order('created_at', { ascending: false })
     .range(from, to);
     
@@ -87,7 +90,7 @@ export default function Admin() {
         if (data) setHelpReqs(data as HelpRow[])
         const { data: reportsData } = await supabase.from('reports').select('*').order('created_at', { ascending: false })
         if (reportsData) setReports(reportsData as ReportRow[])
-        const { data: auditData } = await supabase.from('audit_logs').select('*, admin:profiles!audit_logs_admin_id_fkey(name, email)').order('created_at', { ascending: false }).limit(50)
+        const { data: auditData } = await supabase.from('audit_logs').select('*, admin:profiles!audit_logs_admin_id_fkey(name)').order('created_at', { ascending: false }).limit(50)
         if (auditData) setAuditLogs(auditData as AuditLogRow[])
       }
       if (tabName === 'meetings') {
@@ -225,16 +228,8 @@ export default function Admin() {
 
   const updateUserRole = async (uid: string, role: string) => {
     if (isModerator) return
-    
-    // Try direct update first (in case RLS allows it)
-    let { error } = await supabase.from('profiles').update({ role }).eq('id', uid)
-    
-    // Fallback to RPC if direct update fails due to RLS
-    if (error) {
-      console.log('Direct update failed, trying RPC fallback...', error)
-      const { error: rpcError } = await supabase.rpc('set_user_role', { target_user_id: uid, new_role: role })
-      error = rpcError
-    }
+
+    const { error } = await supabase.rpc('set_user_role', { target_user_id: uid, new_role: role })
 
     if (error) {
       console.error('Error updating role:', error)
