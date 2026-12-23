@@ -19,6 +19,8 @@ import PublicProfile from './pages/PublicProfile'
 import Login from './pages/Login'
 import AuthCallback from './pages/AuthCallback'
 import Support from './pages/Support'
+import PrivacyPolicy from './pages/PrivacyPolicy'
+import TermsOfUse from './pages/TermsOfUse'
 import Admin from './pages/Admin'
 import YandexMetrika from './components/YandexMetrika'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -80,6 +82,8 @@ export default function App() {
             <Route path="notifications"     element={<Notifications />} />
             <Route path="sections"          element={<Sections />} />
             <Route path="support"           element={<Support />} />
+            <Route path="privacy"           element={<PrivacyPolicy />} />
+            <Route path="terms"             element={<TermsOfUse />} />
             <Route path="profile"           element={<Profile />} />
             <Route path="user/:id"          element={<PublicProfile />} />
             <Route path="admin"             element={
