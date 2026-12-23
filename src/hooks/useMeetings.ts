@@ -8,7 +8,6 @@ export function useMeetings(userId?: string | null) {
     const { data, error } = await supabase
       .from('meetings_with_stats').select('*').eq('status', 'upcoming')
       .order('meeting_date', { ascending: true })
-    if (data) console.log('DEBUG: useMeetings - data from view:', data.map(m => ({ id: m.id, village: m.village, url: m.fund_cloudtips_url })));
     if (error) throw error
     return data as MeetingRow[]
   })
@@ -53,7 +52,6 @@ export function useMeetings(userId?: string | null) {
   }
 
   const addMeeting = async (data: Partial<MeetingRow>, authorId: string) => {
-    console.log('Supabase: Adding meeting with data:', data);
     const { data: inserted, error } = await supabase
       .from('meetings').insert({ ...data, author_id: authorId }).select().single()
     if (error) console.error('Supabase: Add meeting error:', error);
@@ -72,10 +70,7 @@ export function useMeetings(userId?: string | null) {
       }
     });
 
-    console.log('Supabase: Updating meeting', id, 'with data:', cleanUpdates);
-    const { data, error } = await supabase.from('meetings').update(cleanUpdates).eq('id', id).select()
-    
-    console.log('Supabase Response:', { data, error });
+    const { error } = await supabase.from('meetings').update(cleanUpdates).eq('id', id).select()
     
     if (error) {
       console.error('Supabase: Update meeting error:', error);

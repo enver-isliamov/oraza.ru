@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Calendar, Plus, Bell, Users, ChevronRight, Search, Heart } from 'lucide-react';
 import { format } from 'date-fns';
@@ -24,12 +24,6 @@ function VillageMeetings() {
   const { meetings, loading, toggleAttend, toggleSubscribe, addMeeting, updateMeeting, isGoing, isSubscribed } = useMeetings(user?.id ?? null);
 
   const dateLocale = i18n.language === 'crh' ? tr : ru;
-
-  useEffect(() => {
-    if (meetings.length > 0) {
-      console.log('DEBUG: VillageMeetings - loaded meetings:', meetings.map(m => ({ village: m.village, url: m.fund_cloudtips_url })));
-    }
-  }, [meetings]);
 
   const [showAdd, setShowAdd] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
