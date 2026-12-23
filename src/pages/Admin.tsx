@@ -9,7 +9,7 @@ import useSWR from 'swr'
 import { toast } from 'sonner'
 
 type Tab = 'stats' | 'users' | 'events' | 'help' | 'meetings' | 'rituals' | 'settings' | 'moderation'
-type UserRow = { id: string; name: string; avatar_url?: string; role: string; provider: string; created_at: string }
+type UserRow = { id: string; name: string; username?: string | null; avatar_url?: string; role: string; provider?: string; created_at: string }
 type EventRow = { id: string; event_date: string; title: string; title_crh?: string; description?: string; description_crh?: string; type: string }
 type HelpRow  = { id: string; title: string; type: string; urgency: string; status: string; location: string; created_at: string; responses_count?: number; author_id?: string; cloudtips_url?: string }
 type MeetRow  = { id: string; village: string; organizer: string; meeting_date: string; status: string; attendees_count?: number; fund_cloudtips_url?: string; fund_goal?: number }
@@ -18,23 +18,30 @@ type RitualStepRow = { id: number; ritual_id: string; step_order: number; title:
 type ReportRow = { id: string; reporter_id: string; target_type: string; target_id: string; reason: string; description?: string; status: string; created_at: string }
 type AuditLogRow = { id: string; admin_id: string; action: string; target_type: string; target_id: string; created_at: string; admin?: { name: string; email?: string } }
 
-const fetcher = async (key: string) => {
+const fetcher = async (key: string): Promise<{ data: UserRow[] | null; count: number | null }> => {
   const [table, pageStr, limitStr] = key.split(':');
   const page = parseInt(pageStr, 10);
   const limit = parseInt(limitStr, 10);
   const from = (page - 1) * limit;
   const to = from + limit - 1;
-  const selectColumns = table === 'profiles'
-    ? 'id, name, username, avatar_url, role, provider, created_at'
-    : '*';
+
+  if (table === 'profiles') {
+    const { data, count } = await supabase
+      .from('profiles')
+      .select('id, name, username, avatar_url, role, provider, created_at', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .range(from, to);
+
+    return { data: (data as UserRow[] | null) ?? null, count };
+  }
 
   const { data, count } = await supabase
     .from(table)
-    .select(selectColumns, { count: 'exact' })
+    .select('*', { count: 'exact' })
     .order('created_at', { ascending: false })
     .range(from, to);
-    
-  return { data, count };
+
+  return { data: (data as UserRow[] | null) ?? null, count };
 };
 
 export default function Admin() {
