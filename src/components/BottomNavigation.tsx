@@ -1,13 +1,13 @@
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Home, Clock, Heart, MapPin, Grid3X3 } from 'lucide-react'
-import { useStore } from '../store/useStore'
+import { useFeatureToggles } from '../hooks/useFeatureToggles'
 import { useTranslation } from 'react-i18next'
 import { motion } from 'motion/react'
 
 export default function BottomNavigation() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { featureToggles } = useStore()
+  const { featureToggles } = useFeatureToggles()
   const { t } = useTranslation()
 
   const navItems = [

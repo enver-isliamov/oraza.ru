@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { Users, Shield, Settings, BarChart3, ChevronLeft, Edit, Trash2, Plus, X, Check, Save, BookOpen, ToggleRight, ChevronRight, ArrowUp, ArrowDown, Heart } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
-import { useStore } from '../store/useStore'
-import useSWR from 'swr'
+import { useFeatureToggles, FeatureToggleKey } from '../hooks/useFeatureToggles'
+import useSWR, { mutate } from 'swr'
 import { toast } from 'sonner'
 
 type Tab = 'stats' | 'users' | 'events' | 'help' | 'meetings' | 'rituals' | 'settings' | 'moderation'
@@ -47,8 +47,9 @@ const fetcher = async (key: string): Promise<{ data: UserRow[] | null; count: nu
 export default function Admin() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { profile } = useAuth()
-  const { featureToggles, setFeatureToggle } = useStore()
+  const { user, profile } = useAuth()
+  const { featureToggles, setFeatureToggle } = useFeatureToggles()
+  const [savingToggle, setSavingToggle] = useState<FeatureToggleKey | null>(null)
   const isModerator = profile?.role === 'moderator'
   const [tab, setTab] = useState<Tab>(isModerator ? 'moderation' : 'stats')
   const [stats, setStats] = useState<Record<string, number>>({})
@@ -103,8 +104,7 @@ export default function Admin() {
       if (tabName === 'meetings') {
         // Используем VIEW meetings_with_stats для получения вычисляемых полей
         const { data, error } = await supabase.from('meetings_with_stats').select('*').order('meeting_date', { ascending: false })
-        console.log('DEBUG: Meetings from view:', data);
-        if (error) console.error('DEBUG: Fetch error:', error);
+        if (error) console.error('Error fetching meetings:', error);
         if (data) setMeetingList(data as MeetRow[])
       }
       if (tabName === 'rituals') {
@@ -133,6 +133,20 @@ export default function Admin() {
     if (error) console.error('Error logging audit:', error)
   }
 
+  const handleToggleFeature = async (id: FeatureToggleKey) => {
+    if (savingToggle) return
+    const nextValue = !featureToggles[id]
+    setSavingToggle(id)
+    const { error } = await setFeatureToggle(id, nextValue, user?.id)
+    setSavingToggle(null)
+    if (error) {
+      toast.error('Не удалось сохранить настройку')
+      return
+    }
+    await logAudit(nextValue ? 'enable_feature' : 'disable_feature', 'app_settings', id)
+    toast.success(t('admin.success_save'))
+  }
+
   const saveEvent = async () => {
     if (!editEvent) return
     if (editEvent.id) {
@@ -142,6 +156,7 @@ export default function Admin() {
       const { data } = await supabase.from('ethno_events').insert(editEvent).select().single()
       if (data) await logAudit('create', 'ethno_events', data.id)
     }
+    mutate('ethno_events')
     setEditEvent(null); loadTab('events'); toast.success(t('admin.success_save'))
   }
 
@@ -152,6 +167,7 @@ export default function Admin() {
       if (type === 'event') {
         await supabase.from('ethno_events').delete().eq('id', id)
         await logAudit('delete', 'ethno_events', String(id))
+        mutate('ethno_events')
         loadTab('events')
       } else if (type === 'ritual') {
         await supabase.from('rituals').delete().eq('id', id)
@@ -745,8 +761,9 @@ export default function Admin() {
                   <div key={id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
                     <span className="text-gray-700 font-medium">{label}</span>
                     <button
-                      onClick={() => setFeatureToggle(id, !featureToggles[id])}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                      onClick={() => handleToggleFeature(id)}
+                      disabled={savingToggle === id}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-60 ${
                         featureToggles[id] ? 'bg-emerald-500' : 'bg-gray-200'
                       }`}
                     >

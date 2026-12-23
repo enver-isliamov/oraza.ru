@@ -8,7 +8,7 @@ import { useHelpRequests } from '../hooks/useHelpRequests';
 import { useAuth } from '../hooks/useAuth';
 import { HelpRequestRow, HelpRequestCommentRow, supabase } from '../lib/supabase';
 import { getSafePaymentUrl, isValidOptionalPaymentUrl, normalizePaymentUrl } from '../lib/urlValidation';
-import { useStore } from '../store/useStore';
+import { useFeatureToggles } from '../hooks/useFeatureToggles';
 import { Skeleton } from '../components/ui/Skeleton';
 import SectionTabs from '../components/SectionTabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../components/ui/dialog';
@@ -23,7 +23,7 @@ function MicroYardym() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { featureToggles } = useStore();
+  const { featureToggles } = useFeatureToggles();
   const { requests, loading, addRequest, respond, closeRequest, updateRequest } = useHelpRequests();
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<string>('all');
