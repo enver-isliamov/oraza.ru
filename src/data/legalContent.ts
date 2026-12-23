@@ -41,7 +41,7 @@ export const PRIVACY_CONTENT: Record<LegalLang, LegalDocument> = {
           'Учётная запись: адрес электронной почты и идентификатор провайдера входа (Magic Link по email или Google OAuth).',
           'Профиль и публикации: имя, никнейм (@username), выбранный язык, село (если указано), аватар, отметки намазов, тексты обращений «Микро-Ярдым», встреч «Койдешлер», комментариев и жалоб, а также добровольно указанный контактный телефон в объявлениях.',
           'Уведомления: технические параметры подписки Web Push (endpoint и ключи шифрования браузера) и идентификатор Telegram при добровольной привязке бота @OrazaAppBot.',
-          'Техническая аналитика: обезличенные сведения о посещениях, кликах и навигации через Яндекс.Метрику (запись сессий Вебвизора отключена), а также локальные настройки браузера (cookie и localStorage для сессии, языка и интерфейса).',
+          'Техническая аналитика: сведения о посещениях, кликах, прокрутке и действиях на страницах через Яндекс.Метрику (включая Вебвизор для улучшения удобства интерфейса), а также локальные настройки браузера (cookie и localStorage для сессии, языка и интерфейса). Поля ввода с контактными данными (email, телефоны) и служебные блоки (коды привязки Telegram, административные разделы) маскируются официальными классами Яндекс.Метрики (ym-disable-keys, ym-hide-content) и не записываются в открытом виде.',
         ],
       },
       {
@@ -64,7 +64,7 @@ export const PRIVACY_CONTENT: Record<LegalLang, LegalDocument> = {
         bullets: [
           'Supabase — хранение базы данных, авторизация и хранение аватаров. Доступ к записям разграничен политиками Row Level Security (RLS), а контактные поля профиля (email и телефон) скрыты от публичного чтения другими пользователями.',
           'Vercel — хостинг и доставка веб-приложения с использованием защищённого протокола HTTPS и заголовков безопасности.',
-          'Яндекс.Метрика — обезличенная статистика посещаемости и кликов без записи действий в Вебвизоре.',
+          'Яндекс.Метрика (включая Вебвизор) — статистика посещаемости, кликов, прокрутки и обезличенные записи взаимодействия с интерфейсом. Конфиденциальные поля ввода (email, телефоны), коды привязки Telegram и административные разделы защищены маскированием ym-disable-keys и ym-hide-content.',
           'Web Push и Telegram Bot API — доставка выбранных пользователем уведомлений.',
           'CloudTips — внешний платёжный сервис для добровольных переводов и сборов. ORAZA не получает и не хранит номера банковских карт и платёжные реквизиты.',
         ],
@@ -108,7 +108,7 @@ export const PRIVACY_CONTENT: Record<LegalLang, LegalDocument> = {
           'Esap malümatları: elektron poçta adresi ve kiriş provayderiniñ identifikatorı (email Magic Link ya da Google OAuth).',
           'Profil ve neşirler: ad, @username, saylanğan til, köy (kiritilgen olsa), avatar, namaz qaydları, «Mikro-Yardım» ve «Qoydeşler» yazıları, izaatlar, şikâyetler ve ilânlarda öz isteginen kiritilgen telefon nomerası.',
           'Bildirişler: Web Push abuneligi içün tehnik parametrler ve @OrazaAppBot öz isteginen bağlanğan taqdirde Telegram identifikatorı.',
-          'Tehnik analitika: Yandex.Metrika vastasınen adsız ziyaret ve basuv statistikası (Vebvizor sessiya yazuvı söndürilgen), em de brauzerdeki lokal sazlamalar (sessiya, til ve interfeys içün cookie ve localStorage).',
+          'Tehnik analitika: Yandex.Metrika vastasınen ziyaret, basuv, aylav ve saife areketleri aqında malümat (interfeys qulaylığını yahşılaştırmaq içün Vebvizor dahil), em de brauzerdeki lokal sazlamalar (sessiya, til ve interfeys içün cookie ve localStorage). Kontakt malümatları olğan kirme alanları (email, telefon) ve hızmet blokları (Telegram bağlav kodları, idare bölükleri) Yandex.Metrikaniñ resmiy klasslarınen (ym-disable-keys, ym-hide-content) maskalanıp, açıq şekilde yazılmay.',
         ],
       },
       {
@@ -131,7 +131,7 @@ export const PRIVACY_CONTENT: Record<LegalLang, LegalDocument> = {
         bullets: [
           'Supabase — malümatlar bazası, avtorizatsiya ve avatarlarnı saqlav. İrişim Row Level Security (RLS) qaidelerinen sıñırlanğan, profilniñ email ve telefon alanları başqa qullanıcılar içün açıq degil.',
           'Vercel — HTTPS ve havfsızlıq serlevhaları ile veb-ilâveni hostingleme.',
-          'Yandex.Metrika — Vebvizor yazuvısız adsız ziyaret ve bölükler statistikası.',
+          'Yandex.Metrika (Vebvizor dahil) — ziyaret, basuv, aylav statistikası ve interfeysnen bağlanışnıñ adsız yazuvları. Gizli kirme alanları (email, telefon), Telegram bağlav kodları ve idare bölükleri ym-disable-keys ve ym-hide-content klasslarınen maskalanğan.',
           'Web Push ve Telegram Bot API — qullanıcı saylağan bildirişlerni yetkizüv.',
           'CloudTips — ihtiyarî yardımlar içün tış tölev servisi. ORAZA bank kartalarınıñ nomeralarını ve tölev rekvizitlerini almay ve saqlamay.',
         ],

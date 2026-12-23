@@ -1,15 +1,13 @@
-import { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
+import { trackPageHit } from '../lib/analytics'
 
 export default function YandexMetrika() {
-  const location = useLocation();
+  const location = useLocation()
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && (window as any).ym) {
-      // Notify Yandex Metrika about the route change
-      (window as any).ym(106936532, 'hit', window.location.href);
-    }
-  }, [location]);
+    trackPageHit(window.location.href)
+  }, [location])
 
-  return null;
+  return null
 }

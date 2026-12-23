@@ -1,0 +1,50 @@
+export const YANDEX_METRIKA_ID = 106936532
+
+export type AnalyticsGoal =
+  | 'login_google_click'
+  | 'login_magic_link_sent'
+  | 'prayer_completed'
+  | 'yardym_created'
+  | 'yardym_responded'
+  | 'meeting_created'
+  | 'meeting_attend_confirmed'
+  | 'meeting_fund_click'
+  | 'support_pay_click'
+  | 'support_copy_link'
+  | 'telegram_code_generated'
+  | 'push_subscribed'
+
+type MetrikaFn = (...args: unknown[]) => void
+
+function getYm(): MetrikaFn | null {
+  if (typeof window === 'undefined') return null
+  const ym = (window as unknown as { ym?: MetrikaFn }).ym
+  return typeof ym === 'function' ? ym : null
+}
+
+export function trackPageHit(url: string): void {
+  const ym = getYm()
+  if (!ym) return
+  try {
+    ym(YANDEX_METRIKA_ID, 'hit', url)
+  } catch {
+    // Ignore analytics errors to avoid disrupting UX
+  }
+}
+
+export function reachGoal(
+  goal: AnalyticsGoal,
+  params?: Record<string, string | number | boolean>
+): void {
+  const ym = getYm()
+  if (!ym) return
+  try {
+    if (params) {
+      ym(YANDEX_METRIKA_ID, 'reachGoal', goal, params)
+    } else {
+      ym(YANDEX_METRIKA_ID, 'reachGoal', goal)
+    }
+  } catch {
+    // Ignore analytics errors to avoid disrupting UX
+  }
+}

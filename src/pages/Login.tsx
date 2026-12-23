@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Loader2, CheckCircle, Chrome } from 'lucide-react';
 import { useTranslation, Trans } from 'react-i18next';
 import { useAuth } from '../hooks/useAuth';
+import { reachGoal } from '../lib/analytics';
 
 function Login() {
   const { t } = useTranslation();
@@ -32,6 +33,7 @@ function Login() {
     if (error) {
       setError(error.message);
     } else {
+      reachGoal('login_magic_link_sent');
       setSent(true);
     }
   };
@@ -43,6 +45,7 @@ function Login() {
     }
     setError('');
     setLoading(true);
+    reachGoal('login_google_click');
     const { error } = await signInWithGoogle();
     if (error) { setError(error.message); setLoading(false); }
   };
@@ -67,7 +70,7 @@ function Login() {
           </div>
 
           {sent ? (
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 text-center">
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 text-center ym-hide-content">
               <CheckCircle className="w-14 h-14 text-emerald-500 mx-auto mb-4" />
               <h2 className="text-xl font-bold text-gray-800 mb-2">{t('auth.email_sent_title')}</h2>
               <p className="text-gray-600 mb-4">
@@ -110,7 +113,7 @@ function Login() {
                       value={email}
                       onChange={e => setEmail(e.target.value)}
                       placeholder={t('auth.email_placeholder')}
-                      className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                      className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent ym-disable-keys"
                       required
                     />
                   </div>

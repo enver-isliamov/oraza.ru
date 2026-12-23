@@ -9,6 +9,7 @@ import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
 import { getSafePaymentUrl, isValidOptionalPaymentUrl, normalizePaymentUrl } from '../lib/urlValidation';
 import { toast } from 'sonner';
+import { reachGoal } from '../lib/analytics';
 
 function MeetingDetail() {
   const { t, i18n } = useTranslation();
@@ -445,6 +446,7 @@ function MeetingDetail() {
                   </button>
                 </div>
                 <a href={safeFundUrl} target="_blank" rel="noopener noreferrer"
+                  onClick={() => reachGoal('meeting_fund_click')}
                   className="flex items-center justify-center gap-2 w-full bg-emerald-500 text-white py-3 rounded-xl font-medium hover:bg-emerald-600 transition-colors">
                   <Heart className="w-4 h-4" />
                   {t('meetings.fund_contribute')}
@@ -731,7 +733,17 @@ function MeetingDetail() {
             </button>
           )}
           <button
-            onClick={() => user ? (id && toggleAttend(id)) : navigate('/login')}
+            onClick={async () => {
+              if (!user) {
+                navigate('/login');
+                return;
+              }
+              if (!id) return;
+              const ok = await toggleAttend(id);
+              if (ok && !going) {
+                reachGoal('meeting_attend_confirmed');
+              }
+            }}
             className={`flex-1 py-3 rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 ${
               going ? 'bg-emerald-500 text-white' : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
             }`}>

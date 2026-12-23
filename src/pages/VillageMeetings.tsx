@@ -9,6 +9,7 @@ import { useAuth } from '../hooks/useAuth';
 import { MeetingRow } from '../lib/supabase';
 import { getSafePaymentUrl, isValidOptionalPaymentUrl, normalizePaymentUrl } from '../lib/urlValidation';
 import { toast } from 'sonner';
+import { reachGoal } from '../lib/analytics';
 import { Skeleton } from '../components/ui/Skeleton';
 import SectionTabs from '../components/SectionTabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../components/ui/dialog';
@@ -68,6 +69,10 @@ function VillageMeetings() {
       if (!editingId) toast.error(result.error.message);
       setSubmitting(false);
       return;
+    }
+
+    if (!editingId) {
+      reachGoal('meeting_created');
     }
     
     setSubmitting(false);
@@ -155,7 +160,16 @@ function VillageMeetings() {
             </button>
           )}
           <button
-            onClick={() => user ? toggleAttend(m.id) : navigate('/login')}
+            onClick={async () => {
+              if (!user) {
+                navigate('/login');
+                return;
+              }
+              const ok = await toggleAttend(m.id);
+              if (ok && !going) {
+                reachGoal('meeting_attend_confirmed');
+              }
+            }}
             className={`flex-1 py-2.5 rounded-lg font-semibold text-sm transition-colors ${
               going ? 'bg-emerald-500 text-white' : user ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-gray-100 text-gray-400'
             }`}>
@@ -166,7 +180,10 @@ function VillageMeetings() {
               href={safeFundUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                reachGoal('meeting_fund_click');
+              }}
               className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-rose-500 text-white rounded-lg font-semibold text-sm hover:bg-rose-600 transition-colors"
             >
               <Heart className="w-4 h-4 fill-white" />
@@ -254,6 +271,7 @@ function VillageMeetings() {
               <div key={f} className="space-y-1">
                 <Label>{l}</Label>
                 <Input type={t_field as string} value={(form as any)[f]} placeholder={ph as string}
+                  className={f === 'organizer_phone' ? 'ym-disable-keys' : undefined}
                   onChange={e => {
                     let val = e.target.value;
                     if (f === 'organizer_phone') {

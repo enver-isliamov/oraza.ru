@@ -9,6 +9,7 @@ import { useAuth } from '../hooks/useAuth';
 import { HelpRequestRow, HelpRequestCommentRow, supabase } from '../lib/supabase';
 import { getSafePaymentUrl, isValidOptionalPaymentUrl, normalizePaymentUrl } from '../lib/urlValidation';
 import { useFeatureToggles } from '../hooks/useFeatureToggles';
+import { reachGoal } from '../lib/analytics';
 import { Skeleton } from '../components/ui/Skeleton';
 import SectionTabs from '../components/SectionTabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../components/ui/dialog';
@@ -274,6 +275,7 @@ function MicroYardym() {
         setSubmitting(false);
         return;
       }
+      reachGoal('yardym_created', { type: newReq.type, urgency: newReq.urgency });
     }
     
     setSubmitting(false);
@@ -291,6 +293,7 @@ function MicroYardym() {
   const handleRespond = async (requestId: string) => {
     const { error } = await respond(requestId, user?.id);
     if (!error) {
+      reachGoal('yardym_responded');
       setAlreadyResponded(prev => new Set([...prev, requestId]));
     }
     setShowResponseModal(null);
@@ -588,6 +591,7 @@ function MicroYardym() {
               <div key={f} className="space-y-1">
                 <Label>{l}</Label>
                 <Input type={t_input} value={(newReq as any)[f]} placeholder={ph}
+                  className={f === 'contact_phone' ? 'ym-disable-keys' : undefined}
                   onChange={e => {
                     let val = e.target.value;
                     if (f === 'contact_phone') {

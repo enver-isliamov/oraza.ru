@@ -2,6 +2,7 @@ import useSWR, { mutate } from 'swr'
 import { supabase, PrayerTimeRow } from '../lib/supabase'
 import { prayerTimes2026 } from '../store/data/prayerTimes'
 import { format } from 'date-fns'
+import { reachGoal } from '../lib/analytics'
 
 export function usePrayerTimesForDate(date: Date) {
   const dateStr = format(date, 'yyyy-MM-dd')
@@ -45,7 +46,10 @@ export function usePrayerCompletions(userId: string | null, date: Date) {
     if (isCompleted) {
       await supabase.from('prayer_completions').delete().eq('user_id', userId).eq('date', dateStr).eq('prayer_key', prayerKey)
     } else {
-      await supabase.from('prayer_completions').insert({ user_id: userId, date: dateStr, prayer_key: prayerKey })
+      const { error: insertError } = await supabase.from('prayer_completions').insert({ user_id: userId, date: dateStr, prayer_key: prayerKey })
+      if (!insertError) {
+        reachGoal('prayer_completed', { prayer: prayerKey })
+      }
     }
     mutate(`completions_${userId}_${dateStr}`)
   }
