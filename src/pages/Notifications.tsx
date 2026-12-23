@@ -45,12 +45,7 @@ export default function Notifications() {
   const dateLocale = i18n.language === 'crh' ? tr : ru
 
   useEffect(() => {
-    // Detailed check for Push support
     const hasNotification = 'Notification' in window;
-    const hasSW = 'serviceWorker' in navigator;
-    const hasPushManager = 'PushManager' in window;
-    
-    console.log('Push Support Check:', { hasNotification, hasSW, hasPushManager });
 
     if (hasNotification) {
       setPushPermission(Notification.permission)
@@ -63,8 +58,6 @@ export default function Notifications() {
     const standalone = (window.navigator as any).standalone || 
                       window.matchMedia('(display-mode: standalone)').matches;
     setIsStandalone(standalone);
-    
-    console.log('Device Info:', { isApple, standalone });
   }, [])
 
   const groupedNotifications = useMemo(() => {

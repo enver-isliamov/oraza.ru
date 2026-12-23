@@ -2,13 +2,13 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Calendar, BookOpen, User, Heart, Shield, Bell } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../hooks/useAuth'
-import { useStore } from '../store/useStore'
+import { useFeatureToggles } from '../hooks/useFeatureToggles'
 
 export default function Sections() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { isAuthenticated, profile } = useAuth()
-  const { featureToggles } = useStore()
+  const { featureToggles } = useFeatureToggles()
 
   const sections = [
     {

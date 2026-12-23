@@ -70,8 +70,6 @@ export function useHelpRequests() {
     delete cleanUpdates.updated_at;
     delete cleanUpdates.author;
     
-    console.log('Updating help_request:', requestId, cleanUpdates);
-    
     const { error } = await supabase.from('help_requests')
       .update(cleanUpdates)
       .eq('id', requestId)

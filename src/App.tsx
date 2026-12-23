@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { WifiOff } from 'lucide-react'
+import { AuthProvider } from './contexts/AuthContext'
 import { useAuth } from './hooks/useAuth'
 import Layout from './components/Layout'
 import Home from './pages/Home'
@@ -55,8 +56,9 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <Toaster position="top-center" richColors />
-      <Router>
+      <AuthProvider>
+        <Toaster position="top-center" richColors />
+        <Router>
         <YandexMetrika />
         {isOffline && (
           <div className="bg-rose-500 text-white px-4 py-2 flex items-center justify-center gap-2 text-sm font-medium sticky top-0 z-50">
@@ -91,7 +93,8 @@ export default function App() {
             } />
           </Route>
         </Routes>
-      </Router>
+        </Router>
+      </AuthProvider>
     </ErrorBoundary>
   )
 }

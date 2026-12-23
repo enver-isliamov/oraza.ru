@@ -41,7 +41,7 @@ export const PRIVACY_CONTENT: Record<LegalLang, LegalDocument> = {
           'Учётная запись: адрес электронной почты и идентификатор провайдера входа (Magic Link по email или Google OAuth).',
           'Профиль и публикации: имя, никнейм (@username), выбранный язык, село (если указано), аватар, отметки намазов, тексты обращений «Микро-Ярдым», встреч «Койдешлер», комментариев и жалоб, а также добровольно указанный контактный телефон в объявлениях.',
           'Уведомления: технические параметры подписки Web Push (endpoint и ключи шифрования браузера) и идентификатор Telegram при добровольной привязке бота @OrazaAppBot.',
-          'Техническая аналитика: обезличенные сведения о посещениях и навигации через Яндекс.Метрику, а также локальные настройки браузера (cookie и localStorage для сессии, языка и интерфейса).',
+          'Техническая аналитика: обезличенные сведения о посещениях, кликах и навигации через Яндекс.Метрику (запись сессий Вебвизора отключена), а также локальные настройки браузера (cookie и localStorage для сессии, языка и интерфейса).',
         ],
       },
       {
@@ -64,7 +64,7 @@ export const PRIVACY_CONTENT: Record<LegalLang, LegalDocument> = {
         bullets: [
           'Supabase — хранение базы данных, авторизация и хранение аватаров. Доступ к записям разграничен политиками Row Level Security (RLS), а контактные поля профиля (email и телефон) скрыты от публичного чтения другими пользователями.',
           'Vercel — хостинг и доставка веб-приложения с использованием защищённого протокола HTTPS и заголовков безопасности.',
-          'Яндекс.Метрика — обезличенная статистика посещаемости и работы разделов.',
+          'Яндекс.Метрика — обезличенная статистика посещаемости и кликов без записи действий в Вебвизоре.',
           'Web Push и Telegram Bot API — доставка выбранных пользователем уведомлений.',
           'CloudTips — внешний платёжный сервис для добровольных переводов и сборов. ORAZA не получает и не хранит номера банковских карт и платёжные реквизиты.',
         ],
@@ -108,7 +108,7 @@ export const PRIVACY_CONTENT: Record<LegalLang, LegalDocument> = {
           'Esap malümatları: elektron poçta adresi ve kiriş provayderiniñ identifikatorı (email Magic Link ya da Google OAuth).',
           'Profil ve neşirler: ad, @username, saylanğan til, köy (kiritilgen olsa), avatar, namaz qaydları, «Mikro-Yardım» ve «Qoydeşler» yazıları, izaatlar, şikâyetler ve ilânlarda öz isteginen kiritilgen telefon nomerası.',
           'Bildirişler: Web Push abuneligi içün tehnik parametrler ve @OrazaAppBot öz isteginen bağlanğan taqdirde Telegram identifikatorı.',
-          'Tehnik analitika: Yandex.Metrika vastasınen adsız ziyaret statistikası ve brauzerdeki lokal sazlamalar (sessiya, til ve interfeys içün cookie ve localStorage).',
+          'Tehnik analitika: Yandex.Metrika vastasınen adsız ziyaret ve basuv statistikası (Vebvizor sessiya yazuvı söndürilgen), em de brauzerdeki lokal sazlamalar (sessiya, til ve interfeys içün cookie ve localStorage).',
         ],
       },
       {
@@ -131,7 +131,7 @@ export const PRIVACY_CONTENT: Record<LegalLang, LegalDocument> = {
         bullets: [
           'Supabase — malümatlar bazası, avtorizatsiya ve avatarlarnı saqlav. İrişim Row Level Security (RLS) qaidelerinen sıñırlanğan, profilniñ email ve telefon alanları başqa qullanıcılar içün açıq degil.',
           'Vercel — HTTPS ve havfsızlıq serlevhaları ile veb-ilâveni hostingleme.',
-          'Yandex.Metrika — adsız ziyaret ve bölükler statistikası.',
+          'Yandex.Metrika — Vebvizor yazuvısız adsız ziyaret ve bölükler statistikası.',
           'Web Push ve Telegram Bot API — qullanıcı saylağan bildirişlerni yetkizüv.',
           'CloudTips — ihtiyarî yardımlar içün tış tölev servisi. ORAZA bank kartalarınıñ nomeralarını ve tölev rekvizitlerini almay ve saqlamay.',
         ],

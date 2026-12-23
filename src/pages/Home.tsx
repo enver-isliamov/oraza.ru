@@ -5,7 +5,7 @@ import { usePrayerTimesForDate, usePrayerCompletions } from '../hooks/usePrayerT
 import { useHelpRequests } from '../hooks/useHelpRequests'
 import { useMeetings } from '../hooks/useMeetings'
 import { useAuth } from '../hooks/useAuth'
-import { useStore } from '../store/useStore'
+import { useFeatureToggles } from '../hooks/useFeatureToggles'
 import { prayerNames } from '../store/data/prayerTimes'
 import { format } from 'date-fns'
 import { ru } from 'date-fns/locale'
@@ -19,13 +19,11 @@ import { useTranslation } from 'react-i18next'
 export default function Home() {
   const navigate = useNavigate()
   const { t, i18n } = useTranslation()
-  const { user, loading: authLoading } = useAuth()
-  console.log('Home: Auth state:', { user: user?.id, authLoading });
-  const { featureToggles } = useStore()
+  const { user } = useAuth()
+  const { featureToggles } = useFeatureToggles()
   const { upcoming, loading: eventsLoading } = useEthnoEvents()
   const { prayers, loading: prayersLoading } = usePrayerTimesForDate(new Date())
-  const { completed, toggle, loading: completionsLoading } = usePrayerCompletions(user?.id ?? null, new Date())
-  console.log('Home: Completions state:', { completed, completionsLoading });
+  const { completed, toggle } = usePrayerCompletions(user?.id ?? null, new Date())
   const { urgent, loading: helpLoading } = useHelpRequests()
   const { meetings, loading: meetingsLoading } = useMeetings(user?.id)
 
@@ -34,7 +32,6 @@ export default function Home() {
   const upcomingMeeting = useMemo(() => meetings[0], [meetings])
 
   const isLoading = eventsLoading || prayersLoading || helpLoading || meetingsLoading
-  console.log('Home: Loading states:', { eventsLoading, prayersLoading, helpLoading, meetingsLoading, isLoading });
 
   const dateLocale = i18n.language === 'crh' ? crh : ru
 
@@ -47,8 +44,8 @@ export default function Home() {
     if (navigator.share) {
       try {
         await navigator.share(shareData)
-      } catch (err) {
-        console.log('Share canceled or failed', err)
+      } catch {
+        // User canceled native share sheet
       }
     } else {
       navigator.clipboard.writeText(window.location.origin)
