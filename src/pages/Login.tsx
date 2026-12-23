@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail, Loader2, CheckCircle, Chrome } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
+import { useTranslation, Trans } from 'react-i18next';
 import { useAuth } from '../hooks/useAuth';
 
 function Login() {
@@ -60,7 +60,15 @@ function Login() {
             <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 text-center">
               <CheckCircle className="w-14 h-14 text-emerald-500 mx-auto mb-4" />
               <h2 className="text-xl font-bold text-gray-800 mb-2">{t('auth.email_sent_title')}</h2>
-              <p className="text-gray-600 mb-4" dangerouslySetInnerHTML={{ __html: t('auth.email_sent_desc', { email }) }} />
+              <p className="text-gray-600 mb-4">
+                <Trans
+                  i18nKey="auth.email_sent_desc"
+                  values={{ email }}
+                  components={{ strong: <strong /> }}
+                  tOptions={{ interpolation: { escapeValue: true } }}
+                  shouldUnescape
+                />
+              </p>
               <button onClick={() => setSent(false)} className="text-emerald-600 text-sm hover:underline">
                 {t('auth.change_email')}
               </button>

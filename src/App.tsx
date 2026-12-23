@@ -74,7 +74,9 @@ export default function App() {
             <Route path="micro-yardym"      element={<MicroYardym />} />
             <Route path="village-meetings"  element={<VillageMeetings />} />
             <Route path="meetings/:id"      element={<MeetingDetail />} />
-            <Route path="meetings/:id/edit" element={<MeetingEdit />} />
+            <Route path="meetings/:id/edit" element={
+              <ProtectedRoute><MeetingEdit /></ProtectedRoute>
+            } />
             <Route path="notifications"     element={<Notifications />} />
             <Route path="sections"          element={<Sections />} />
             <Route path="support"           element={<Support />} />

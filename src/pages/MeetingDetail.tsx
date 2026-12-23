@@ -7,6 +7,7 @@ import { ru, tr } from 'date-fns/locale';
 import { useMeetingDetail, useMeetings } from '../hooks/useMeetings';
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
+import { getSafePaymentUrl, isValidOptionalPaymentUrl, normalizePaymentUrl } from '../lib/urlValidation';
 import { toast } from 'sonner';
 
 function MeetingDetail() {
@@ -215,12 +216,13 @@ function MeetingDetail() {
   const going = id ? isGoing(id) : false;
   const subscribed = id ? isSubscribed(id) : false;
   const isOrganizer = user && meeting && meeting.author_id === user.id;
-  const isAdmin = profile?.role === 'admin';
-  const canEdit = isOrganizer || isAdmin;
+  const isStaff = profile?.role === 'admin' || profile?.role === 'moderator';
+  const canEdit = Boolean(isOrganizer || isStaff);
+  const safeFundUrl = getSafePaymentUrl(meeting?.fund_cloudtips_url);
 
   const handleCopyFundLink = () => {
-    if (!meeting?.fund_cloudtips_url) return;
-    navigator.clipboard.writeText(meeting.fund_cloudtips_url);
+    if (!safeFundUrl) return;
+    navigator.clipboard.writeText(safeFundUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -239,12 +241,18 @@ function MeetingDetail() {
 
   const handleSaveFund = async () => {
     if (!id) return;
-    await updateMeeting(id, {
+    if (!isValidOptionalPaymentUrl(fundForm.fund_cloudtips_url)) {
+      toast.error(t('common.invalid_payment_url'));
+      return;
+    }
+    const { error } = await updateMeeting(id, {
       fund_current: fundForm.fund_current,
-      fund_cloudtips_url: fundForm.fund_cloudtips_url || undefined,
+      fund_cloudtips_url: normalizePaymentUrl(fundForm.fund_cloudtips_url),
       fund_instructions: fundForm.fund_instructions || undefined,
     });
-    setEditingFund(false);
+    if (!error) {
+      setEditingFund(false);
+    }
   };
 
   if (loading) {
@@ -427,16 +435,16 @@ function MeetingDetail() {
               <p className="text-sm text-gray-600 mb-3 bg-emerald-50 rounded-lg p-3">{meeting.fund_instructions}</p>
             )}
 
-            {meeting.fund_cloudtips_url ? (
+            {safeFundUrl ? (
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <input readOnly value={meeting.fund_cloudtips_url}
+                  <input readOnly value={safeFundUrl}
                     className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50" />
                   <button onClick={handleCopyFundLink} className="p-2 border border-gray-200 rounded-lg hover:bg-gray-50">
                     {copied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4 text-gray-400" />}
                   </button>
                 </div>
-                <a href={meeting.fund_cloudtips_url} target="_blank" rel="noreferrer"
+                <a href={safeFundUrl} target="_blank" rel="noopener noreferrer"
                   className="flex items-center justify-center gap-2 w-full bg-emerald-500 text-white py-3 rounded-xl font-medium hover:bg-emerald-600 transition-colors">
                   <Heart className="w-4 h-4" />
                   {t('meetings.fund_contribute')}

@@ -4,7 +4,7 @@ import { Bell, ChevronRight, CheckCheck, BellRing, Loader2, Trash2, Share } from
 import { toast } from 'sonner'
 import { format } from 'date-fns'
 import { ru, tr } from 'date-fns/locale'
-import { useTranslation } from 'react-i18next'
+import { useTranslation, Trans } from 'react-i18next'
 import { useNotifications, AppNotification } from '../hooks/useNotifications'
 import { useAuth } from '../hooks/useAuth'
 import { supabase } from '../lib/supabase'
@@ -224,7 +224,12 @@ export default function Notifications() {
                 {isIOS && !isStandalone ? (
                   <div className="mt-4 bg-amber-50 border border-amber-100 rounded-xl p-3 flex items-start gap-3">
                     <Share className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
-                    <p className="text-xs text-amber-800 leading-normal" dangerouslySetInnerHTML={{ __html: t('notifications.iphone_instruction') }} />
+                    <p className="text-xs text-amber-800 leading-normal">
+                      <Trans
+                        i18nKey="notifications.iphone_instruction"
+                        components={{ strong: <strong /> }}
+                      />
+                    </p>
                   </div>
                 ) : (
                   <button 

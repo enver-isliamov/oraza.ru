@@ -5,12 +5,20 @@ import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '../components/ui/Skeleton';
+import { toast } from 'sonner';
 
 import { ICON_MAP, BADGE_COLORS } from '../lib/constants';
 
+const ALLOWED_AVATAR_MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024;
+
 function Profile() {
   const navigate = useNavigate();
-  const { user, profile, signOut } = useAuth();
+  const { user, profile, signOut, refreshProfile } = useAuth();
   const [showLogout, setShowLogout] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showNotifSettings, setShowNotifSettings] = useState(false);
@@ -264,15 +272,23 @@ function Profile() {
 
   const handleAvatarUpload = async (file: File) => {
     if (!user) return;
+    const fileExt = ALLOWED_AVATAR_MIME_TO_EXT[file.type];
+    if (!fileExt) {
+      toast.error(t('profile.avatar_invalid_type'));
+      return;
+    }
+    if (file.size <= 0 || file.size > MAX_AVATAR_SIZE_BYTES) {
+      toast.error(t('profile.avatar_too_large'));
+      return;
+    }
     setUploading(true);
     try {
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${user.id}-${Math.random()}.${fileExt}`;
+      const fileName = `${user.id}-${crypto.randomUUID()}.${fileExt}`;
       const filePath = `avatars/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from('avatars')
-        .upload(filePath, file);
+        .upload(filePath, file, { contentType: file.type, upsert: false });
 
       if (uploadError) throw uploadError;
 
@@ -286,12 +302,12 @@ function Profile() {
         .eq('id', user.id);
 
       if (updateError) throw updateError;
-      
-      // Profile in useAuth should update automatically via realtime or we can force refresh if needed
-      // For now, we rely on the fact that useAuth might be listening or the user will see it on next load
+
+      await refreshProfile();
+      toast.success(t('profile.avatar_updated'));
     } catch (error) {
       console.error('Error uploading avatar:', error);
-      alert(t('profile.avatar_error'));
+      toast.error(t('profile.avatar_error'));
     } finally {
       setUploading(false);
     }
@@ -317,8 +333,9 @@ function Profile() {
               </div>
               <label className="absolute bottom-0 right-0 w-7 h-7 bg-white border border-gray-200 rounded-full flex items-center justify-center cursor-pointer shadow-sm hover:bg-gray-50 transition-colors">
                 <Camera className="w-4 h-4 text-gray-500" />
-                <input type="file" className="hidden" accept="image/*" onChange={(e) => {
+                <input type="file" className="hidden" accept="image/jpeg,image/png,image/webp" onChange={(e) => {
                   const file = e.target.files?.[0];
+                  e.target.value = '';
                   if (file) handleAvatarUpload(file);
                 }} disabled={uploading} />
               </label>
@@ -487,7 +504,7 @@ function Profile() {
               <div className="space-y-2">
                 <p className="text-xs text-gray-600 font-medium">{t('profile.telegram_how_to')}</p>
                 <ol className="text-xs text-gray-500 space-y-1 list-decimal list-inside">
-                  <li>{t('profile.telegram_step_1')} <a href="https://t.me/OrazaAppBot" target="_blank" className="text-blue-500 font-bold hover:underline">@OrazaAppBot</a></li>
+                  <li>{t('profile.telegram_step_1')} <a href="https://t.me/OrazaAppBot" target="_blank" rel="noopener noreferrer" className="text-blue-500 font-bold hover:underline">@OrazaAppBot</a></li>
                   <li>{t('profile.telegram_step_2')} <code className="bg-gray-100 px-1 rounded">/start {telegramCode}</code></li>
                 </ol>
               </div>
