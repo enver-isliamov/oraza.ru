@@ -138,7 +138,7 @@ jobs:
         run: |
           for fn in telegram-bot send-push; do
             tmp_log="$(mktemp)"
-            if supabase functions deploy "$fn" --no-verify-jwt --use-api --project-ref "$SUPABASE_PROJECT_REF" >"$tmp_log" 2>&1; then
+            if supabase functions deploy "$fn" --no-verify-jwt --use-api --yes --remote="$SUPABASE_PROJECT_REF" >"$tmp_log" 2>&1; then
               echo "Deployed ${fn}."
             else
               err_tail="$(tail -c 400 "$tmp_log" | tr '\r\n' ' ')"
