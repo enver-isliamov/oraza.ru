@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '../components/ui/Skeleton';
 import { toast } from 'sonner';
+import { reachGoal } from '../lib/analytics';
 
 import { ICON_MAP, BADGE_COLORS } from '../lib/constants';
 
@@ -73,6 +74,7 @@ function Profile() {
       const { data, error } = await supabase.rpc('generate_telegram_auth_code');
       if (error) throw error;
       setTelegramCode(data);
+      reachGoal('telegram_code_generated');
     } catch (error) {
       console.error('Error generating telegram code:', error);
       alert(t('profile.error_generate'));
@@ -495,7 +497,7 @@ function Profile() {
               </button>
             </div>
           ) : telegramCode ? (
-            <div className="space-y-4">
+            <div className="space-y-4 ym-hide-content">
               <div className="bg-gray-50 p-4 rounded-xl border border-dashed border-gray-300 text-center">
                 <p className="text-xs text-gray-500 mb-2">{t('profile.telegram_code_label')}</p>
                 <p className="text-2xl font-mono font-bold tracking-widest text-gray-800">{telegramCode}</p>

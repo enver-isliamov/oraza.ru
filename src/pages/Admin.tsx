@@ -294,7 +294,7 @@ export default function Admin() {
   ]
 
   return (
-    <div className="animate-fade-in min-h-screen bg-gray-50">
+    <div className="animate-fade-in min-h-screen bg-gray-50 ym-hide-content">
       <div className="bg-white px-4 py-4 border-b border-gray-200">
         <button onClick={() => navigate('/sections')} className="flex items-center gap-2 text-gray-600 mb-2">
           <ChevronLeft className="w-5 h-5" /><span>{t('admin.sections')}</span>

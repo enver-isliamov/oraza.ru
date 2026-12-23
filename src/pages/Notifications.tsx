@@ -8,6 +8,7 @@ import { useTranslation, Trans } from 'react-i18next'
 import { useNotifications, AppNotification } from '../hooks/useNotifications'
 import { useAuth } from '../hooks/useAuth'
 import { supabase } from '../lib/supabase'
+import { reachGoal } from '../lib/analytics'
 
 const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY || 'BD6HcwhDmsVV41he4vOhZ9L6MI8qGQR5ZDRxTJpJN_cogqm0VFeMH0pekjQw24AHXZGYpV1U9dA-mzydQXxgznA'
 
@@ -132,6 +133,7 @@ export default function Notifications() {
           }, { onConflict: 'user_id, subscription' });
 
         if (error) throw error;
+        reachGoal('push_subscribed');
         toast.success(t('notifications.toast.push_enabled'))
       } else {
         toast.error(t('notifications.toast.push_denied'))
