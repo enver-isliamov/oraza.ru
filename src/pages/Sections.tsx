@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Calendar, BookOpen, User, Heart, Shield, Bell } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../hooks/useAuth'
@@ -99,6 +99,16 @@ export default function Sections() {
             </div>
           </button>
         )}
+
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-gray-400">
+          <Link to="/privacy" className="hover:text-emerald-600 hover:underline">
+            {t('legal.privacy_title')}
+          </Link>
+          <span>·</span>
+          <Link to="/terms" className="hover:text-emerald-600 hover:underline">
+            {t('legal.terms_title')}
+          </Link>
+        </div>
       </div>
     </div>
   )

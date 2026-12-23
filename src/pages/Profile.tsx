@@ -658,6 +658,22 @@ function Profile() {
                   {t('profile.change_password')}
                 </button>
               )}
+              <div className="pt-2 border-t border-gray-100 space-y-2">
+                <button
+                  onClick={() => { setShowSecurity(false); navigate('/privacy'); }}
+                  className="w-full py-2.5 px-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 flex items-center justify-between"
+                >
+                  <span>{t('legal.privacy_title')}</span>
+                  <ChevronRight className="w-4 h-4 text-gray-400" />
+                </button>
+                <button
+                  onClick={() => { setShowSecurity(false); navigate('/terms'); }}
+                  className="w-full py-2.5 px-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 flex items-center justify-between"
+                >
+                  <span>{t('legal.terms_title')}</span>
+                  <ChevronRight className="w-4 h-4 text-gray-400" />
+                </button>
+              </div>
             </div>
             <button onClick={() => setShowSecurity(false)} className="w-full mt-6 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium">{t('common.close')}</button>
           </div>

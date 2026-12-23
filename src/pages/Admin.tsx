@@ -328,8 +328,24 @@ export default function Admin() {
             <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
               <p className="text-sm text-emerald-700">
                 {t('admin.supabase_realtime')}{' '}
-                <a href="https://supabase.com/dashboard/project/cksqnhldbrvbmdwtjefq"
-                  target="_blank" rel="noreferrer" className="font-medium underline">Dashboard →</a>
+                <a
+                  href={(() => {
+                    try {
+                      const host = new URL(import.meta.env.VITE_SUPABASE_URL).hostname
+                      const match = host.match(/^([a-z0-9-]+)\.supabase\.co$/i)
+                      return match
+                        ? `https://supabase.com/dashboard/project/${match[1]}`
+                        : 'https://supabase.com/dashboard'
+                    } catch {
+                      return 'https://supabase.com/dashboard'
+                    }
+                  })()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium underline"
+                >
+                  Dashboard →
+                </a>
               </p>
             </div>
           </div>

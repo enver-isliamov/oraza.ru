@@ -55,7 +55,19 @@ const resources = {
         "email_sent_desc": "Мы отправили ссылку для входа на <strong>{{email}}</strong>. Проверьте почту (и папку «Спам»).",
         "change_email": "Изменить адрес",
         "terms_text": "Авторизуясь, вы принимаете",
-        "terms_link": "условия использования"
+        "terms_link": "условия использования",
+        "privacy_link": "Политикой конфиденциальности",
+        "consent_label": "Я принимаю <terms>Условия использования</terms> и даю согласие на обработку персональных данных согласно <privacy>Политике конфиденциальности</privacy>",
+        "consent_required": "Подтвердите согласие с Условиями использования и Политикой конфиденциальности"
+      },
+      "legal": {
+        "privacy_title": "Политика конфиденциальности",
+        "terms_title": "Условия использования",
+        "updated_label": "Обновлено",
+        "contact_title": "Контакты по вопросам данных",
+        "contact_desc": "Если у вас есть вопросы или запрос на удаление/изменение данных, напишите нам:",
+        "open_terms": "Открыть Условия использования",
+        "open_privacy": "Открыть Политику конфиденциальности"
       },
       "home": {
         "title": "ORAZA",
@@ -581,7 +593,19 @@ const resources = {
         "email_sent_desc": "Biz <strong>{{email}}</strong> adresine kiriş bağlantısını yolladıq. Poçtañıznı (ve «Spam» qutusını) teşkeriñiz.",
         "change_email": "Adresni deñiştirmek",
         "terms_text": "Avtorizatsiya yapıp, siz qabul etesiñiz",
-        "terms_link": "qullanuv şartlarını"
+        "terms_link": "qullanuv şartlarını",
+        "privacy_link": "Mahremiyet siyaseti",
+        "consent_label": "Men <terms>Qullanuv şartlarını</terms> qabul etem ve <privacy>Mahremiyet siyasetine</privacy> binaen şahsiy malümatlarnıñ işlenmesine razılıq berem",
+        "consent_required": "Qullanuv şartları ve Mahremiyet siyasetine razılığıñıznı tasdiqlañız"
+      },
+      "legal": {
+        "privacy_title": "Mahremiyet siyaseti",
+        "terms_title": "Qullanuv şartları",
+        "updated_label": "Yañartıldı",
+        "contact_title": "Malümat meseleleri boyunca kontaktlar",
+        "contact_desc": "Sualleriñiz ya da malümatlarnı deñiştirüv/yoq etüv muracaatıñız olsa, bizge yazıñız:",
+        "open_terms": "Qullanuv şartlarını açmaq",
+        "open_privacy": "Mahremiyet siyasetini açmaq"
       },
       "home": {
         "title": "ORAZA",
