@@ -1,0 +1,267 @@
+name: Deploy Supabase
+
+on:
+  workflow_dispatch:
+    inputs:
+      sync_secrets:
+        description: "Sync Edge Function secrets (SITE_URL, internal/webhook secrets, optional bot token)"
+        type: boolean
+        default: true
+      deploy_functions:
+        description: "Deploy telegram-bot and send-push Edge Functions (--no-verify-jwt)"
+        type: boolean
+        default: true
+      register_telegram_webhook:
+        description: "Register Telegram webhook with secret_token"
+        type: boolean
+        default: false
+      sync_vault_secrets:
+        description: "Sync edge_functions_base_url and internal_function_secret into Supabase Vault"
+        type: boolean
+        default: false
+      migration_file:
+        description: "Optional single migration path (e.g. supabase/migrations/20261223_example.sql)"
+        type: string
+        default: ""
+      verify_endpoints:
+        description: "Verify Edge Functions reject unauthenticated POST requests with HTTP 401"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      INTERNAL_FUNCTION_SECRET: ${{ secrets.INTERNAL_FUNCTION_SECRET }}
+      TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      SITE_URL: https://oraza.ru
+      VAPID_SUBJECT: mailto:support@oraza.ru
+      MIGRATION_FILE: ${{ inputs.migration_file }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate required secrets
+        run: |
+          if [ -z "${SUPABASE_ACCESS_TOKEN:-}" ]; then
+            echo "::error::Missing required GitHub secret: SUPABASE_ACCESS_TOKEN"
+            exit 1
+          fi
+          if [ -z "${SUPABASE_PROJECT_REF:-}" ]; then
+            echo "::error::Missing required GitHub secret: SUPABASE_PROJECT_REF"
+            exit 1
+          fi
+          if [[ ! "$SUPABASE_PROJECT_REF" =~ ^[a-z0-9]+$ ]]; then
+            echo "::error::SUPABASE_PROJECT_REF must contain only lowercase letters and digits"
+            exit 1
+          fi
+          echo "Required Supabase configuration validated."
+
+      - name: Setup Supabase CLI
+        if: ${{ inputs.sync_secrets || inputs.deploy_functions }}
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Sync Edge Function secrets
+        if: ${{ inputs.sync_secrets }}
+        run: |
+          if [ -z "${INTERNAL_FUNCTION_SECRET:-}" ]; then
+            echo "::error::Missing required GitHub secret: INTERNAL_FUNCTION_SECRET"
+            exit 1
+          fi
+          if [ -z "${TELEGRAM_WEBHOOK_SECRET:-}" ]; then
+            echo "::error::Missing required GitHub secret: TELEGRAM_WEBHOOK_SECRET"
+            exit 1
+          fi
+
+          args=(
+            "SITE_URL=${SITE_URL}"
+            "VAPID_SUBJECT=${VAPID_SUBJECT}"
+            "INTERNAL_FUNCTION_SECRET=${INTERNAL_FUNCTION_SECRET}"
+            "TELEGRAM_WEBHOOK_SECRET=${TELEGRAM_WEBHOOK_SECRET}"
+          )
+          if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then
+            args+=("TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}")
+          fi
+
+          supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" "${args[@]}"
+          echo "Edge Function secrets synced."
+
+      - name: Deploy Edge Functions
+        if: ${{ inputs.deploy_functions }}
+        run: |
+          supabase functions deploy telegram-bot --no-verify-jwt --project-ref "$SUPABASE_PROJECT_REF"
+          supabase functions deploy send-push --no-verify-jwt --project-ref "$SUPABASE_PROJECT_REF"
+
+      - name: Register Telegram webhook
+        if: ${{ inputs.register_telegram_webhook }}
+        run: |
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then
+            echo "::error::Missing required GitHub secret: TELEGRAM_BOT_TOKEN"
+            exit 1
+          fi
+          if [ -z "${TELEGRAM_WEBHOOK_SECRET:-}" ]; then
+            echo "::error::Missing required GitHub secret: TELEGRAM_WEBHOOK_SECRET"
+            exit 1
+          fi
+
+          webhook_url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/telegram-bot"
+          payload="$(jq -n \
+            --arg url "$webhook_url" \
+            --arg secret "$TELEGRAM_WEBHOOK_SECRET" \
+            '{url: $url, secret_token: $secret, allowed_updates: ["message"]}')"
+
+          response="$(curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
+            -H "Content-Type: application/json" \
+            -d "$payload" 2>/dev/null || true)"
+
+          if [ -z "$response" ]; then
+            echo "::error::Telegram setWebhook request failed"
+            exit 1
+          fi
+
+          ok="$(printf '%s' "$response" | jq -r '.ok // false')"
+          if [ "$ok" != "true" ]; then
+            desc="$(printf '%s' "$response" | jq -r '.description // "unknown error"')"
+            echo "::error::Telegram setWebhook rejected: ${desc}"
+            exit 1
+          fi
+          echo "Telegram webhook registered successfully."
+
+      - name: Sync Vault secrets
+        if: ${{ inputs.sync_vault_secrets }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.error
+          import urllib.request
+
+          token = os.environ.get("SUPABASE_ACCESS_TOKEN", "")
+          ref = os.environ.get("SUPABASE_PROJECT_REF", "")
+          internal_secret = os.environ.get("INTERNAL_FUNCTION_SECRET", "")
+
+          if not internal_secret:
+              print("::error::Missing required GitHub secret: INTERNAL_FUNCTION_SECRET")
+              sys.exit(1)
+
+          base_url = f"https://{ref}.supabase.co/functions/v1"
+          esc_base = base_url.replace("'", "''")
+          esc_secret = internal_secret.replace("'", "''")
+
+          sql = f"""
+          DO $$
+          DECLARE
+            v_id uuid;
+          BEGIN
+            SELECT id INTO v_id FROM vault.secrets WHERE name = 'edge_functions_base_url' LIMIT 1;
+            IF v_id IS NULL THEN
+              PERFORM vault.create_secret('{esc_base}', 'edge_functions_base_url');
+            ELSE
+              PERFORM vault.update_secret(v_id, '{esc_base}');
+            END IF;
+
+            v_id := NULL;
+            SELECT id INTO v_id FROM vault.secrets WHERE name = 'internal_function_secret' LIMIT 1;
+            IF v_id IS NULL THEN
+              PERFORM vault.create_secret('{esc_secret}', 'internal_function_secret');
+            ELSE
+              PERFORM vault.update_secret(v_id, '{esc_secret}');
+            END IF;
+          END $$;
+          """
+
+          req = urllib.request.Request(
+              f"https://api.supabase.com/v1/projects/{ref}/database/query",
+              data=json.dumps({"query": sql}).encode("utf-8"),
+              headers={
+                  "Authorization": f"Bearer {token}",
+                  "Content-Type": "application/json",
+                  "User-Agent": "oraza-deploy-workflow/1.0",
+              },
+              method="POST",
+          )
+
+          try:
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  print(f"Vault secrets synced (HTTP {resp.status}).")
+          except urllib.error.HTTPError as err:
+              body = err.read().decode("utf-8", errors="replace")
+              print(f"::error::Vault sync failed (HTTP {err.code}): {body[:300]}")
+              sys.exit(1)
+          PY
+
+      - name: Apply optional migration file
+        if: ${{ inputs.migration_file != '' }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          import urllib.error
+          import urllib.request
+
+          token = os.environ.get("SUPABASE_ACCESS_TOKEN", "")
+          ref = os.environ.get("SUPABASE_PROJECT_REF", "")
+          migration_file = os.environ.get("MIGRATION_FILE", "").strip()
+
+          pattern = r"^supabase/migrations/[0-9A-Za-z_.-]+\.sql$"
+          if not re.fullmatch(pattern, migration_file) or ".." in migration_file:
+              print(f"::error::Invalid migration_file path: {migration_file}")
+              sys.exit(1)
+
+          if not os.path.isfile(migration_file):
+              print(f"::error::Migration file not found: {migration_file}")
+              sys.exit(1)
+
+          with open(migration_file, "r", encoding="utf-8") as fh:
+              sql = fh.read()
+
+          req = urllib.request.Request(
+              f"https://api.supabase.com/v1/projects/{ref}/database/query",
+              data=json.dumps({"query": sql}).encode("utf-8"),
+              headers={
+                  "Authorization": f"Bearer {token}",
+                  "Content-Type": "application/json",
+                  "User-Agent": "oraza-deploy-workflow/1.0",
+              },
+              method="POST",
+          )
+
+          try:
+              with urllib.request.urlopen(req, timeout=60) as resp:
+                  print(f"Applied {migration_file} (HTTP {resp.status}).")
+          except urllib.error.HTTPError as err:
+              body = err.read().decode("utf-8", errors="replace")
+              print(f"::error::Migration {migration_file} failed (HTTP {err.code}): {body[:500]}")
+              sys.exit(1)
+          PY
+
+      - name: Verify Edge Function auth rejection
+        if: ${{ inputs.verify_endpoints }}
+        run: |
+          for fn in telegram-bot send-push; do
+            status="$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+              "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/${fn}" \
+              -H "Content-Type: application/json" \
+              -d '{}')"
+            echo "${fn}: HTTP ${status}"
+            if [ "$status" != "401" ]; then
+              echo "::error::Expected HTTP 401 from ${fn}, got HTTP ${status}"
+              exit 1
+            fi
+          done
