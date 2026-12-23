@@ -69,7 +69,7 @@ jobs:
           echo "Required Supabase configuration validated."
 
       - name: Setup Supabase CLI
-        if: ${{ inputs.sync_secrets || inputs.deploy_functions }}
+        if: ${{ inputs.deploy_functions }}
         uses: supabase/setup-cli@v1
         with:
           version: latest
@@ -77,33 +77,77 @@ jobs:
       - name: Sync Edge Function secrets
         if: ${{ inputs.sync_secrets }}
         run: |
-          if [ -z "${INTERNAL_FUNCTION_SECRET:-}" ]; then
-            echo "::error::Missing required GitHub secret: INTERNAL_FUNCTION_SECRET"
-            exit 1
-          fi
-          if [ -z "${TELEGRAM_WEBHOOK_SECRET:-}" ]; then
-            echo "::error::Missing required GitHub secret: TELEGRAM_WEBHOOK_SECRET"
-            exit 1
-          fi
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.error
+          import urllib.request
 
-          args=(
-            "SITE_URL=${SITE_URL}"
-            "VAPID_SUBJECT=${VAPID_SUBJECT}"
-            "INTERNAL_FUNCTION_SECRET=${INTERNAL_FUNCTION_SECRET}"
-            "TELEGRAM_WEBHOOK_SECRET=${TELEGRAM_WEBHOOK_SECRET}"
+          token = os.environ.get("SUPABASE_ACCESS_TOKEN", "")
+          ref = os.environ.get("SUPABASE_PROJECT_REF", "")
+          site_url = os.environ.get("SITE_URL", "https://oraza.ru")
+          vapid_subject = os.environ.get("VAPID_SUBJECT", "mailto:support@oraza.ru")
+          internal_secret = os.environ.get("INTERNAL_FUNCTION_SECRET", "")
+          webhook_secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "")
+          bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+
+          if not internal_secret:
+              print("::error::Missing required GitHub secret: INTERNAL_FUNCTION_SECRET")
+              sys.exit(1)
+          if not webhook_secret:
+              print("::error::Missing required GitHub secret: TELEGRAM_WEBHOOK_SECRET")
+              sys.exit(1)
+
+          secrets = [
+              {"name": "SITE_URL", "value": site_url},
+              {"name": "VAPID_SUBJECT", "value": vapid_subject},
+              {"name": "INTERNAL_FUNCTION_SECRET", "value": internal_secret},
+              {"name": "TELEGRAM_WEBHOOK_SECRET", "value": webhook_secret},
+          ]
+          if bot_token:
+              secrets.append({"name": "TELEGRAM_BOT_TOKEN", "value": bot_token})
+
+          names = [s["name"] for s in secrets]
+          req = urllib.request.Request(
+              f"https://api.supabase.com/v1/projects/{ref}/secrets",
+              data=json.dumps(secrets).encode("utf-8"),
+              headers={
+                  "Authorization": f"Bearer {token}",
+                  "Content-Type": "application/json",
+                  "User-Agent": "oraza-deploy-workflow/1.0",
+              },
+              method="POST",
           )
-          if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then
-            args+=("TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}")
-          fi
 
-          supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" "${args[@]}"
-          echo "Edge Function secrets synced."
+          try:
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  print(f"Synced Edge Function secrets ({', '.join(names)}) - HTTP {resp.status}.")
+          except urllib.error.HTTPError as err:
+              body = err.read().decode("utf-8", errors="replace").replace("\n", " ").replace("\r", " ")
+              print(f"::error::Sync secrets failed (HTTP {err.code}): {body[:300]}")
+              sys.exit(1)
+          except Exception as exc:
+              msg = str(exc).replace("\n", " ").replace("\r", " ")
+              print(f"::error::Sync secrets request error: {msg[:300]}")
+              sys.exit(1)
+          PY
 
       - name: Deploy Edge Functions
         if: ${{ inputs.deploy_functions }}
         run: |
-          supabase functions deploy telegram-bot --no-verify-jwt --project-ref "$SUPABASE_PROJECT_REF"
-          supabase functions deploy send-push --no-verify-jwt --project-ref "$SUPABASE_PROJECT_REF"
+          for fn in telegram-bot send-push; do
+            tmp_log="$(mktemp)"
+            if supabase functions deploy "$fn" --no-verify-jwt --use-api --yes --remote="$SUPABASE_PROJECT_REF" >"$tmp_log" 2>&1; then
+              echo "Deployed ${fn}."
+            else
+              err_tail="$(tail -c 400 "$tmp_log" | tr '\r\n' ' ')"
+              echo "::error::Deploy ${fn} failed: ${err_tail}"
+              rm -f "$tmp_log"
+              exit 1
+            fi
+            rm -f "$tmp_log"
+          done
 
       - name: Register Telegram webhook
         if: ${{ inputs.register_telegram_webhook }}
