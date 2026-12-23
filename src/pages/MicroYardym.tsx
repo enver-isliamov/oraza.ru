@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { useHelpRequests } from '../hooks/useHelpRequests';
 import { useAuth } from '../hooks/useAuth';
 import { HelpRequestRow, HelpRequestCommentRow, supabase } from '../lib/supabase';
+import { getSafePaymentUrl, isValidOptionalPaymentUrl, normalizePaymentUrl } from '../lib/urlValidation';
 import { useStore } from '../store/useStore';
 import { Skeleton } from '../components/ui/Skeleton';
 import SectionTabs from '../components/SectionTabs';
@@ -242,6 +243,12 @@ function MicroYardym() {
 
   const handleAdd = async () => {
     if (!newReq.title || !newReq.location || !newReq.description) return;
+    if (!isValidOptionalPaymentUrl(newReq.cloudtips_url)) {
+      toast.error(t('common.invalid_payment_url'));
+      return;
+    }
+    const normalizedCloudtipsUrl = normalizePaymentUrl(newReq.cloudtips_url);
+    const payload = { ...newReq, cloudtips_url: normalizedCloudtipsUrl };
     setSubmitting(true);
     
     // Если это редактирование, сохраняем текущий статус (обычно 'active'), 
@@ -254,14 +261,14 @@ function MicroYardym() {
     }
 
     if (editingId) {
-      const { error } = await updateRequest(editingId, { ...newReq, status: targetStatus });
+      const { error } = await updateRequest(editingId, { ...payload, status: targetStatus });
       if (error) {
         toast.error(error.message);
         setSubmitting(false);
         return;
       }
     } else {
-      const { error } = await addRequest({ ...newReq, status: targetStatus }, user?.id);
+      const { error } = await addRequest({ ...payload, status: targetStatus }, user?.id);
       if (error) {
         toast.error(error.message);
         setSubmitting(false);
@@ -317,6 +324,7 @@ function MicroYardym() {
   const RequestCard = ({ request, isUrgent }: { request: HelpRequestRow; isUrgent?: boolean }) => {
     const hasResponded = alreadyResponded.has(request.id);
     const isAuthor = user?.id === request.author_id;
+    const safePaymentUrl = getSafePaymentUrl(request.cloudtips_url);
     return (
       <div className={`rounded-xl p-4 border ${isUrgent ? 'bg-rose-50 border-rose-200' : 'bg-white border-gray-100 shadow-sm'}`}>
         <div className="flex items-start justify-between mb-2">
@@ -347,8 +355,8 @@ function MicroYardym() {
           </a>
         )}
 
-        {request.cloudtips_url && (
-          <a href={request.cloudtips_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-blue-600 mb-3 text-sm hover:underline">
+        {safePaymentUrl && (
+          <a href={safePaymentUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-blue-600 mb-3 text-sm hover:underline">
             <Banknote className="w-4 h-4" />{t('yardym.financial_help')}
           </a>
         )}

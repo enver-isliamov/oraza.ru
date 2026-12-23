@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Heart, ExternalLink, Copy, Check, MessageCircle, Mail } from 'lucide-react';
+import { getSafePaymentUrl } from '../lib/urlValidation';
 
-const SUPPORT_URL = import.meta.env.VITE_SUPPORT_URL || 'https://pay.cloudtips.ru/p/8a27e9ab';
+const DEFAULT_SUPPORT_URL = 'https://pay.cloudtips.ru/p/8a27e9ab';
+const SUPPORT_URL = getSafePaymentUrl(import.meta.env.VITE_SUPPORT_URL) ?? DEFAULT_SUPPORT_URL;
 
 function Support() {
   const navigate = useNavigate();
@@ -42,7 +44,7 @@ function Support() {
               {copied ? <Check className="w-5 h-5 text-emerald-500" /> : <Copy className="w-5 h-5 text-gray-400" />}
             </button>
           </div>
-          <button onClick={() => window.open(SUPPORT_URL, '_blank')}
+          <button onClick={() => window.open(SUPPORT_URL, '_blank', 'noopener,noreferrer')}
             className="w-full bg-emerald-500 text-white font-semibold py-4 rounded-xl hover:bg-emerald-600 transition-colors flex items-center justify-center gap-2">
             <Heart className="w-5 h-5" />
             <span>Перейти к оплате</span>

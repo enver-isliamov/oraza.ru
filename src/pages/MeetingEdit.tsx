@@ -3,13 +3,15 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { ChevronLeft, Save, Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
+import { isValidOptionalPaymentUrl, normalizePaymentUrl } from '../lib/urlValidation'
 import { toast } from 'sonner'
 
 export default function MeetingEdit() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { profile } = useAuth()
+  const { user, profile, loading: authLoading } = useAuth()
   const [loading, setLoading] = useState(true)
+  const [authorized, setAuthorized] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const [form, setForm] = useState({
@@ -20,32 +22,52 @@ export default function MeetingEdit() {
   })
 
   useEffect(() => {
-    if (!id) return
-    supabase.from('meetings').select('*').eq('id', id).single().then(({ data }) => {
-      if (data) {
-        setForm({
-          village: data.village ?? '',
-          organizer: data.organizer ?? '',
-          organizer_phone: data.organizer_phone ?? '',
-          organizer_email: data.organizer_email ?? '',
-          location: data.location ?? '',
-          meeting_date: data.meeting_date ?? '',
-          meeting_time: data.meeting_time ? String(data.meeting_time).slice(0, 5) : '',
-          description: data.description ?? '',
-          fund_purpose: data.fund_purpose ?? '',
-          fund_goal: data.fund_goal ? String(data.fund_goal) : '',
-          fund_current: data.fund_current ? String(data.fund_current) : '',
-          fund_cloudtips_url: data.fund_cloudtips_url ?? '',
-          fund_instructions: data.fund_instructions ?? '',
-          status: data.status ?? 'upcoming',
-        })
+    if (authLoading || !id || !user) return
+    let cancelled = false
+    setLoading(true)
+    setAuthorized(false)
+    supabase.from('meetings').select('*').eq('id', id).single().then(({ data, error }) => {
+      if (cancelled) return
+      if (error || !data) {
+        toast.error('Встреча не найдена')
+        navigate('/village-meetings', { replace: true })
+        return
       }
+      const isOwner = data.author_id === user.id
+      const isStaff = profile?.role === 'admin' || profile?.role === 'moderator'
+      if (!isOwner && !isStaff) {
+        toast.error('Недостаточно прав для редактирования этой встречи')
+        navigate(`/meetings/${id}`, { replace: true })
+        return
+      }
+      setForm({
+        village: data.village ?? '',
+        organizer: data.organizer ?? '',
+        organizer_phone: data.organizer_phone ?? '',
+        organizer_email: data.organizer_email ?? '',
+        location: data.location ?? '',
+        meeting_date: data.meeting_date ?? '',
+        meeting_time: data.meeting_time ? String(data.meeting_time).slice(0, 5) : '',
+        description: data.description ?? '',
+        fund_purpose: data.fund_purpose ?? '',
+        fund_goal: data.fund_goal ? String(data.fund_goal) : '',
+        fund_current: data.fund_current ? String(data.fund_current) : '',
+        fund_cloudtips_url: data.fund_cloudtips_url ?? '',
+        fund_instructions: data.fund_instructions ?? '',
+        status: data.status ?? 'upcoming',
+      })
+      setAuthorized(true)
       setLoading(false)
     })
-  }, [id])
+    return () => { cancelled = true }
+  }, [id, user?.id, profile?.role, authLoading, navigate])
 
   const handleSave = async () => {
     if (!id || !form.village || !form.meeting_date) return
+    if (!isValidOptionalPaymentUrl(form.fund_cloudtips_url)) {
+      toast.error('Укажите корректную ссылку CloudTips (https://pay.cloudtips.ru/...)')
+      return
+    }
     setSaving(true)
     const { error } = await supabase.from('meetings').update({
       village: form.village, village_crh: form.village,
@@ -59,7 +81,7 @@ export default function MeetingEdit() {
       fund_purpose: form.fund_purpose || null,
       fund_goal: form.fund_goal ? +form.fund_goal : null,
       fund_current: form.fund_current ? +form.fund_current : 0,
-      fund_cloudtips_url: form.fund_cloudtips_url || null,
+      fund_cloudtips_url: normalizePaymentUrl(form.fund_cloudtips_url),
       fund_instructions: form.fund_instructions || null,
       status: form.status,
     }).eq('id', id)
@@ -70,11 +92,15 @@ export default function MeetingEdit() {
 
   const handleDelete = async () => {
     if (!confirm('Удалить встречу? Это действие необратимо.')) return
-    await supabase.from('meetings').delete().eq('id', id!)
+    const { error } = await supabase.from('meetings').delete().eq('id', id!)
+    if (error) {
+      toast.error('Ошибка удаления')
+      return
+    }
     navigate('/village-meetings')
   }
 
-  if (loading) return (
+  if (loading || authLoading || !authorized) return (
     <div className="min-h-screen bg-gray-50 p-4">
       <div className="space-y-3">{[...Array(5)].map((_, i) => <div key={i} className="h-14 bg-white rounded-xl animate-pulse border border-gray-100" />)}</div>
     </div>

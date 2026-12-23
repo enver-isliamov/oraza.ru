@@ -7,6 +7,8 @@ import { useNavigate } from 'react-router-dom';
 import { useMeetings } from '../hooks/useMeetings';
 import { useAuth } from '../hooks/useAuth';
 import { MeetingRow } from '../lib/supabase';
+import { getSafePaymentUrl, isValidOptionalPaymentUrl, normalizePaymentUrl } from '../lib/urlValidation';
+import { toast } from 'sonner';
 import { Skeleton } from '../components/ui/Skeleton';
 import SectionTabs from '../components/SectionTabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../components/ui/dialog';
@@ -45,6 +47,10 @@ function VillageMeetings() {
 
   const handleAdd = async () => {
     if (!form.village || !form.meeting_date || !user) return;
+    if (!isValidOptionalPaymentUrl(form.fund_cloudtips_url)) {
+      toast.error(t('common.invalid_payment_url'));
+      return;
+    }
     setSubmitting(true);
     
     const data = {
@@ -56,14 +62,18 @@ function VillageMeetings() {
       organizer_phone: form.organizer_phone || undefined,
       fund_purpose: form.fund_purpose || undefined,
       fund_goal: form.fund_goal ? +form.fund_goal : undefined,
-      fund_cloudtips_url: form.fund_cloudtips_url || undefined,
+      fund_cloudtips_url: normalizePaymentUrl(form.fund_cloudtips_url),
       status: 'upcoming',
     };
 
-    if (editingId) {
-      await updateMeeting(editingId, data as any);
-    } else {
-      await addMeeting(data as any, user.id);
+    const result = editingId
+      ? await updateMeeting(editingId, data as any)
+      : await addMeeting(data as any, user.id);
+
+    if (result?.error) {
+      if (!editingId) toast.error(result.error.message);
+      setSubmitting(false);
+      return;
     }
     
     setSubmitting(false);
@@ -75,6 +85,7 @@ function VillageMeetings() {
   const MeetingCard = ({ m }: { m: MeetingRow }) => {
     const going = isGoing(m.id);
     const subbed = isSubscribed(m.id);
+    const safeFundUrl = getSafePaymentUrl(m.fund_cloudtips_url);
     const progress = m.fund_progress ?? (m.fund_goal && m.fund_current != null ? Math.round((m.fund_current / m.fund_goal) * 100) : null);
 
     return (
@@ -95,7 +106,7 @@ function VillageMeetings() {
           )}
           {m.description && <p className="text-sm text-gray-500 line-clamp-2">{m.description}</p>}
           
-          {m.fund_cloudtips_url && (
+          {safeFundUrl && (
             <div className="mt-2 flex items-center gap-1.5 text-xs font-medium text-blue-600 bg-blue-50 px-2 py-1 rounded-lg w-fit">
               <Heart className="w-3 h-3 text-rose-500 fill-rose-500" />
               <span>{t('meetings.fund_active')}</span>
@@ -156,11 +167,11 @@ function VillageMeetings() {
             }`}>
             {going ? t('meetings.i_am_going') : t('meetings.i_will_go')}
           </button>
-          {m.fund_cloudtips_url && (
+          {safeFundUrl && (
             <a
-              href={m.fund_cloudtips_url}
+              href={safeFundUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
               className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-rose-500 text-white rounded-lg font-semibold text-sm hover:bg-rose-600 transition-colors"
             >

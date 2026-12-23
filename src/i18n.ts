@@ -29,7 +29,8 @@ const resources = {
         "add": "Добавить",
         "send": "Отправить",
         "search": "Поиск",
-        "no_data": "Данных пока нет"
+        "no_data": "Данных пока нет",
+        "invalid_payment_url": "Укажите корректную ссылку CloudTips (https://pay.cloudtips.ru/...)"
       },
       "auth": {
         "login": "Войти",
@@ -132,6 +133,9 @@ const resources = {
         "username_error": "Username должен быть от 3 до 20 символов и содержать только латинские буквы, цифры и нижнее подчеркивание",
         "username_taken": "Этот username уже занят",
         "avatar_error": "Ошибка при загрузке аватара",
+        "avatar_updated": "Аватар обновлён",
+        "avatar_invalid_type": "Допускаются только изображения JPG, PNG или WebP",
+        "avatar_too_large": "Размер файла не должен превышать 2 МБ",
         "admin_panel": "Админ-панель",
         "moderator_panel": "Панель модератора",
         "badges_list": {
@@ -551,7 +555,8 @@ const resources = {
         "add": "Qoşmaq",
         "send": "Yollamaq",
         "search": "Qıdırış",
-        "no_data": "Malümat yoq"
+        "no_data": "Malümat yoq",
+        "invalid_payment_url": "Doğru CloudTips bağlantısını kiritiñiz (https://pay.cloudtips.ru/...)"
       },
       "auth": {
         "login": "Kirüv",
@@ -654,6 +659,9 @@ const resources = {
         "username_error": "Username 3-ten 20-ge qadar tamğa olmalı ve tek latin urufatları, raqamlar ve alt sızgı olmalı",
         "username_taken": "Bu username artıq alınğan",
         "avatar_error": "Avatar yüklegende hata oldı",
+        "avatar_updated": "Avatar yañartıldı",
+        "avatar_invalid_type": "Tek JPG, PNG ya da WebP resimleri qabul etile",
+        "avatar_too_large": "Fayl ölçüsü 2 MB-tan ziyade olmamalı",
         "admin_panel": "Admin-panel",
         "moderator_panel": "Moderator paneli",
         "badges_list": {
