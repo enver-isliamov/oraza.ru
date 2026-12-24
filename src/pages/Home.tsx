@@ -1,39 +1,57 @@
 import { useNavigate } from 'react-router-dom'
-import { ChevronRight, Clock, MapPin, Heart, AlertCircle, Share2, Check } from 'lucide-react'
+import { ChevronDown, ChevronRight, MapPin, Heart, AlertCircle, Share2, Check } from 'lucide-react'
 import { useEthnoEvents } from '../hooks/useEthnoEvents'
-import { usePrayerTimesForDate, usePrayerCompletions } from '../hooks/usePrayerTimes'
+import { useTodayPrayers, usePrayerCompletions } from '../hooks/usePrayerTimes'
+import { useSelectedCity } from '../hooks/useSelectedCity'
 import { useHelpRequests } from '../hooks/useHelpRequests'
 import { useMeetings } from '../hooks/useMeetings'
 import { useAuth } from '../hooks/useAuth'
 import { useFeatureToggles } from '../hooks/useFeatureToggles'
-import { prayerNames } from '../store/data/prayerTimes'
+import {
+  OBLIGATORY_PRAYER_KEYS,
+  getHijriDate,
+  getNextPrayerInfo,
+} from '../lib/prayerEngine'
 import { format } from 'date-fns'
 import { ru } from 'date-fns/locale'
 const crh = ru // date-fns doesn't have crh locale, using ru as fallback
 import PwaInstallPrompt from '../components/PwaInstallPrompt'
 import SectionTabs from '../components/SectionTabs'
-import { Skeleton } from '../components/ui/Skeleton'
-import { useMemo } from 'react'
+import PrayerCountdown from '../components/PrayerCountdown'
+import CityPickerDialog from '../components/CityPickerDialog'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 export default function Home() {
   const navigate = useNavigate()
   const { t, i18n } = useTranslation()
+  const isCrh = i18n.language === 'crh'
   const { user } = useAuth()
   const { featureToggles } = useFeatureToggles()
-  const { upcoming, loading: eventsLoading } = useEthnoEvents()
-  const { prayers, loading: prayersLoading } = usePrayerTimesForDate(new Date())
-  const { completed, toggle } = usePrayerCompletions(user?.id ?? null, new Date())
-  const { urgent, loading: helpLoading } = useHelpRequests()
-  const { meetings, loading: meetingsLoading } = useMeetings(user?.id)
+  const { upcoming } = useEthnoEvents()
+  const { city, selectPresetCity, detectGeolocation, detecting } = useSelectedCity()
+  const [dayKey, setDayKey] = useState<string | undefined>(undefined)
+  const [cityDialogOpen, setCityDialogOpen] = useState(false)
+  const { todayDateStr, todayDate, todayPrayers, tomorrowPrayers } = useTodayPrayers(city, dayKey)
+  const { completed, toggle } = usePrayerCompletions(user?.id ?? null, todayDateStr)
+  const { urgent } = useHelpRequests()
+  const { meetings } = useMeetings(user?.id)
 
   const upcomingEvents = useMemo(() => upcoming(3), [upcoming])
   const urgentHelp = useMemo(() => urgent[0], [urgent])
   const upcomingMeeting = useMemo(() => meetings[0], [meetings])
+  const hijri = useMemo(
+    () => getHijriDate(todayDate, city.timeZone),
+    [todayDate, city.timeZone]
+  )
+  const nextInfo = useMemo(
+    () => getNextPrayerInfo(todayPrayers, tomorrowPrayers, new Date()),
+    [todayPrayers, tomorrowPrayers]
+  )
 
-  const isLoading = eventsLoading || prayersLoading || helpLoading || meetingsLoading
-
-  const dateLocale = i18n.language === 'crh' ? crh : ru
+  const dateLocale = isCrh ? crh : ru
+  const cityDisplayName = isCrh ? city.nameCrh : city.nameRu
+  const hijriText = isCrh ? hijri.formattedCrh : hijri.formattedRu
 
   const handleShare = async () => {
     const shareData = {
@@ -53,23 +71,6 @@ export default function Home() {
     }
   }
 
-  if (isLoading && !prayers) {
-    return (
-      <div className="px-4 pt-4 space-y-6 animate-fade-in">
-        <div className="space-y-2">
-          <Skeleton className="h-8 w-48" />
-          <Skeleton className="h-4 w-32" />
-        </div>
-        <Skeleton className="h-48 w-full rounded-2xl" />
-        <Skeleton className="h-24 w-full rounded-2xl" />
-        <div className="space-y-3">
-          <Skeleton className="h-6 w-32" />
-          <Skeleton className="h-32 w-full rounded-2xl" />
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="animate-fade-in pb-8">
       
@@ -80,49 +81,86 @@ export default function Home() {
 
       {/* Prayer Card */}
       <div className="px-4 mt-6 mb-6">
-        <div className="bg-emerald-600 rounded-3xl p-5 text-white shadow-lg shadow-emerald-100 relative overflow-hidden">
+        <div className="bg-emerald-600 rounded-3xl p-4 sm:p-5 text-white shadow-lg shadow-emerald-100 relative overflow-hidden">
           {/* Background Pattern */}
           <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full -mr-16 -mt-16 blur-2xl" />
-          
-          <div className="flex justify-between items-center mb-6 relative z-10">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center">
-                <Clock className="w-5 h-5" />
+
+          {/* Top row: city selector + Gregorian & Hijri dates */}
+          <div className="flex justify-between items-start gap-2 mb-4 relative z-10">
+            <button
+              type="button"
+              onClick={() => setCityDialogOpen(true)}
+              className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition-colors rounded-full px-3 py-1.5 text-left min-w-0 max-w-[55%]"
+            >
+              <MapPin className="w-3.5 h-3.5 flex-shrink-0 text-emerald-100" />
+              <span className="text-xs font-semibold truncate">{cityDisplayName}</span>
+              <ChevronDown className="w-3.5 h-3.5 flex-shrink-0 opacity-80" />
+            </button>
+            <div className="text-right flex-shrink-0">
+              <div className="text-xs sm:text-sm font-semibold capitalize leading-tight">
+                {format(todayDate, 'd MMMM', { locale: dateLocale })}
               </div>
-              <div>
-                <h2 className="text-sm font-medium opacity-90 leading-none mb-1">Время намаза</h2>
-                <p className="text-[10px] opacity-70 uppercase tracking-wider">Симферополь</p>
+              <div className="text-[10px] text-emerald-100/90 leading-tight mt-0.5">
+                {hijriText}
               </div>
-            </div>
-            <div className="text-right">
-              <div className="text-sm font-medium capitalize">{format(new Date(), 'd MMMM', { locale: dateLocale })}</div>
-              <div className="text-[10px] opacity-70 uppercase tracking-wider">{format(new Date(), 'EEEE', { locale: dateLocale })}</div>
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 relative z-10">
-            {prayerNames.filter(p => p.key !== 'sunrise').slice(0, 3).map((p) => {
-              const time = prayers?.[p.key as keyof typeof prayers]
-              const isCompleted = completed.includes(p.key)
+          {/* Middle row: live countdown */}
+          <div className="mb-4 relative z-10">
+            <PrayerCountdown
+              today={todayPrayers}
+              tomorrow={tomorrowPrayers}
+              timeZone={city.timeZone}
+              variant="hero"
+              onDayChange={setDayKey}
+            />
+          </div>
+
+          {/* Bottom row: all 5 obligatory prayers */}
+          <div className="grid grid-cols-5 gap-1.5 relative z-10">
+            {OBLIGATORY_PRAYER_KEYS.map((prayerKey) => {
+              const time = todayPrayers[prayerKey]
+              const isCompleted = completed.includes(prayerKey)
+              const isNext = !nextInfo.isTomorrow && nextInfo.nextKey === prayerKey
               return (
                 <button
-                  key={p.key}
-                  onClick={() => user && toggle(p.key)}
-                  className={`bg-white/10 backdrop-blur-sm rounded-2xl p-3 text-center border border-white/5 transition-all relative ${
-                    isCompleted ? 'bg-emerald-500/30 border-emerald-400/30' : 'hover:bg-white/20'
+                  key={prayerKey}
+                  type="button"
+                  onClick={() => (user ? toggle(prayerKey) : navigate('/prayer-times'))}
+                  className={`rounded-2xl px-1 py-2.5 text-center border transition-all relative min-w-0 ${
+                    isCompleted
+                      ? 'bg-emerald-400/30 border-emerald-200/60'
+                      : isNext
+                        ? 'bg-white/25 border-white/50 shadow-sm'
+                        : 'bg-white/10 border-white/10 hover:bg-white/20'
                   }`}
                 >
                   {isCompleted && (
-                    <div className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-emerald-400 rounded-full border-2 border-emerald-600 flex items-center justify-center shadow-sm">
-                      <Check className="w-3 h-3 text-white" />
+                    <div className="absolute -top-1.5 -right-1 w-4 h-4 bg-emerald-300 rounded-full border-2 border-emerald-600 flex items-center justify-center shadow-sm">
+                      <Check className="w-2.5 h-2.5 text-emerald-950 stroke-[3]" />
                     </div>
                   )}
-                  <div className="text-[10px] opacity-80 uppercase tracking-widest mb-1 font-medium">{p.name}</div>
-                  <div className="text-lg font-bold tabular-nums">{time || '--:--'}</div>
+                  <div className="text-[9px] sm:text-[10px] opacity-85 uppercase tracking-wide mb-1 font-medium truncate">
+                    {t(`namaz.${prayerKey}`)}
+                  </div>
+                  <div className="text-xs sm:text-sm font-bold tabular-nums leading-none">
+                    {time || '--:--'}
+                  </div>
                 </button>
               )
             })}
           </div>
+
+          {/* Link to full schedule & Qibla */}
+          <button
+            type="button"
+            onClick={() => navigate('/prayer-times')}
+            className="mt-3 w-full flex items-center justify-between pt-2.5 border-t border-white/15 text-xs text-emerald-50 hover:text-white transition-colors relative z-10"
+          >
+            <span className="font-medium">{t('namaz.title')} · {t('namaz.tab_qibla')}</span>
+            <ChevronRight className="w-4 h-4 opacity-80" />
+          </button>
         </div>
       </div>
 
@@ -291,6 +329,15 @@ export default function Home() {
           <div className="absolute -top-10 -left-10 w-32 h-32 bg-emerald-400 opacity-20 rounded-full blur-2xl"></div>
         </div>
       </div>
+
+      <CityPickerDialog
+        open={cityDialogOpen}
+        onOpenChange={setCityDialogOpen}
+        selectedCity={city}
+        onSelectCity={selectPresetCity}
+        onDetectGeolocation={detectGeolocation}
+        detecting={detecting}
+      />
 
     </div>
   )

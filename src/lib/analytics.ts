@@ -13,6 +13,8 @@ export type AnalyticsGoal =
   | 'support_copy_link'
   | 'telegram_code_generated'
   | 'push_subscribed'
+  | 'prayer_city_changed'
+  | 'qibla_opened'
 
 type MetrikaFn = (...args: unknown[]) => void
 
