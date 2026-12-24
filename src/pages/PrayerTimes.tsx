@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
@@ -65,9 +65,34 @@ function PrayerTimes() {
     () => getHijriDate(selectedDate, city.timeZone),
     [selectedDate, city.timeZone]
   )
-  const nextInfo = useMemo(
-    () => (isToday ? getNextPrayerInfo(todayPrayers, tomorrowPrayers, new Date()) : null),
-    [isToday, todayPrayers, tomorrowPrayers]
+  const [activeNext, setActiveNext] = useState<{ nextKey: PrayerKey; isTomorrow: boolean }>(() => {
+    const info = getNextPrayerInfo(todayPrayers, tomorrowPrayers, new Date())
+    return { nextKey: info.nextKey, isTomorrow: info.isTomorrow }
+  })
+
+  useEffect(() => {
+    const info = getNextPrayerInfo(todayPrayers, tomorrowPrayers, new Date())
+    setActiveNext((prev) =>
+      prev.nextKey === info.nextKey && prev.isTomorrow === info.isTomorrow
+        ? prev
+        : { nextKey: info.nextKey, isTomorrow: info.isTomorrow }
+    )
+  }, [todayPrayers, tomorrowPrayers])
+
+  const handleNextPrayerChange = useCallback((nextKey: PrayerKey, isTomorrow: boolean) => {
+    setActiveNext((prev) =>
+      prev.nextKey === nextKey && prev.isTomorrow === isTomorrow ? prev : { nextKey, isTomorrow }
+    )
+  }, [])
+
+  const handleDayChange = useCallback(
+    (newDayKey: string) => {
+      setDayKey(newDayKey)
+      setSelectedDate((prev) =>
+        format(prev, 'yyyy-MM-dd') === todayDateStr ? dateKeyToMiddayDate(newDayKey) : prev
+      )
+    },
+    [todayDateStr]
   )
 
   const navigateDate = (dir: 'prev' | 'next') =>
@@ -205,7 +230,8 @@ function PrayerTimes() {
                 tomorrow={tomorrowPrayers}
                 timeZone={city.timeZone}
                 variant="compact"
-                onDayChange={setDayKey}
+                onDayChange={handleDayChange}
+                onNextPrayerChange={handleNextPrayerChange}
               />
             )}
 
@@ -214,7 +240,7 @@ function PrayerTimes() {
               const isCompleted = completed.includes(prayerKey)
               const isSunrise = prayerKey === 'sunrise'
               const isNext =
-                isToday && nextInfo !== null && !nextInfo.isTomorrow && nextInfo.nextKey === prayerKey
+                isToday && !activeNext.isTomorrow && activeNext.nextKey === prayerKey
 
               return (
                 <div

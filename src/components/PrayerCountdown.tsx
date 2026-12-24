@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Clock } from 'lucide-react'
 import {
   ComputedPrayerTimes,
+  PrayerKey,
   formatDateKeyInTimeZone,
   getNextPrayerInfo,
 } from '../lib/prayerEngine'
@@ -13,6 +14,7 @@ interface PrayerCountdownProps {
   timeZone?: string
   variant?: 'hero' | 'compact'
   onDayChange?: (newDateKey: string) => void
+  onNextPrayerChange?: (nextKey: PrayerKey, isTomorrow: boolean) => void
 }
 
 export default function PrayerCountdown({
@@ -21,10 +23,12 @@ export default function PrayerCountdown({
   timeZone,
   variant = 'hero',
   onDayChange,
+  onNextPrayerChange,
 }: PrayerCountdownProps) {
   const { t } = useTranslation()
   const [now, setNow] = useState<Date>(() => new Date())
   const lastReportedDayRef = useRef<string>(today.date)
+  const lastReportedNextRef = useRef<string>('')
 
   useEffect(() => {
     lastReportedDayRef.current = today.date
@@ -48,6 +52,16 @@ export default function PrayerCountdown({
   }, [onDayChange, timeZone])
 
   const info = getNextPrayerInfo(today, tomorrow, now)
+
+  useEffect(() => {
+    if (!onNextPrayerChange) return
+    const signature = `${info.nextKey}:${info.isTomorrow}`
+    if (signature !== lastReportedNextRef.current) {
+      lastReportedNextRef.current = signature
+      onNextPrayerChange(info.nextKey, info.isTomorrow)
+    }
+  }, [info.nextKey, info.isTomorrow, onNextPrayerChange])
+
   const prefix =
     info.nextKey === 'sunrise'
       ? t('namaz.next_sunrise_prefix')
