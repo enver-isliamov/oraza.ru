@@ -41,12 +41,12 @@ export default function PublicProfile() {
     );
   }
 
-  const badges = Array.isArray(profile.badges) ? profile.badges.map((b: any) => ({
+  const badges = Array.isArray(profile.badges) ? profile.badges.map((b) => ({
     id: b.id,
-    name: b.name,
-    icon: ICON_MAP[b.icon] || Shield,
+    name: b.id === 'patron' ? t('profile.badges_list.patron.name') : (b.name || b.id),
+    icon: ICON_MAP[b.icon || ''] || Shield,
     color: BADGE_COLORS[b.id] || 'text-gray-500 bg-gray-50 border-gray-200',
-    description: b.desc || b.description
+    description: b.id === 'patron' ? t('profile.badges_list.patron.desc') : (b.desc || b.description || '')
   })) : [];
 
   return (

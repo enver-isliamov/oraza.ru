@@ -90,7 +90,9 @@
             btn.addEventListener('click', function () {
               clearCachesAndSW().then(function () {
                 try { sessionStorage.removeItem('oraza_boot_recovery'); } catch (e) {}
+                try { sessionStorage.removeItem('oraza_chunk_retry'); } catch (e) {}
                 var url = new URL(window.location.href);
+                url.searchParams.delete('oraza_recover');
                 url.searchParams.set('v', String(Date.now()));
                 window.location.replace(url.toString());
               });
@@ -101,15 +103,39 @@
         function recoverApp() {
           if (window.__orazaBootOk || recovering) return;
           recovering = true;
+          var canPersistRetry = false;
           var alreadyTried = false;
-          try { alreadyTried = sessionStorage.getItem('oraza_boot_recovery') === '1'; } catch (e) {}
-          if (!alreadyTried) {
-            try { sessionStorage.setItem('oraza_boot_recovery', '1'); } catch (e) {}
-            clearCachesAndSW().then(function () {
-              window.location.reload();
-            });
+          try {
+            alreadyTried = sessionStorage.getItem('oraza_boot_recovery') === '1';
+            if (!alreadyTried) {
+              sessionStorage.setItem('oraza_boot_recovery', '1');
+              canPersistRetry = sessionStorage.getItem('oraza_boot_recovery') === '1';
+            } else {
+              canPersistRetry = true;
+            }
+          } catch (e) {
+            canPersistRetry = false;
+          }
+          if (canPersistRetry) {
+            if (!alreadyTried) {
+              clearCachesAndSW().then(function () {
+                window.location.reload();
+              });
+              return;
+            }
+            renderFallback();
             return;
           }
+          try {
+            var url = new URL(window.location.href);
+            if (url.searchParams.get('oraza_recover') !== '1') {
+              url.searchParams.set('oraza_recover', '1');
+              clearCachesAndSW().then(function () {
+                window.location.replace(url.toString());
+              });
+              return;
+            }
+          } catch (e) {}
           renderFallback();
         }
 

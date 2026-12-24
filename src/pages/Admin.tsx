@@ -5,10 +5,12 @@ import { Users, Shield, Settings, BarChart3, ChevronLeft, Edit, Trash2, Plus, X,
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useFeatureToggles, FeatureToggleKey } from '../hooks/useFeatureToggles'
+import AdminSupportTab from '../components/AdminSupportTab'
+import { ACTIVE_PATRONS_COUNT_SWR_KEY } from '../hooks/useSupportConfig'
 import useSWR, { mutate } from 'swr'
 import { toast } from 'sonner'
 
-type Tab = 'stats' | 'users' | 'events' | 'help' | 'meetings' | 'rituals' | 'settings' | 'moderation'
+type Tab = 'stats' | 'users' | 'events' | 'help' | 'meetings' | 'rituals' | 'support' | 'settings' | 'moderation'
 type UserRow = { id: string; name: string; username?: string | null; avatar_url?: string; role: string; provider?: string; created_at: string }
 type EventRow = { id: string; event_date: string; title: string; title_crh?: string; description?: string; description_crh?: string; type: string }
 type HelpRow  = { id: string; title: string; type: string; urgency: string; status: string; location: string; created_at: string; responses_count?: number; author_id?: string; cloudtips_url?: string }
@@ -75,6 +77,35 @@ export default function Admin() {
     tab === 'users' && !isModerator ? `profiles:${usersPage}:${usersLimit}` : null,
     fetcher
   );
+  const [patronMap, setPatronMap] = useState<Record<string, { is_active: boolean; show_badge: boolean; tier_rub: number | null }>>({})
+  const [editPatronActive, setEditPatronActive] = useState(false)
+  const [editPatronTier, setEditPatronTier] = useState('')
+  const [savingPatron, setSavingPatron] = useState(false)
+
+  useEffect(() => {
+    const ids = usersData?.data?.map((u) => u.id) ?? []
+    if (tab !== 'users' || isModerator || ids.length === 0) return
+    let cancelled = false
+    supabase
+      .from('patron_memberships')
+      .select('user_id, is_active, show_badge, tier_rub')
+      .in('user_id', ids)
+      .then(({ data, error }) => {
+        if (cancelled || error || !data) return
+        const next: Record<string, { is_active: boolean; show_badge: boolean; tier_rub: number | null }> = {}
+        for (const row of data as Array<{ user_id: string; is_active: boolean; show_badge: boolean; tier_rub: number | null }>) {
+          next[row.user_id] = {
+            is_active: Boolean(row.is_active),
+            show_badge: Boolean(row.show_badge),
+            tier_rub: typeof row.tier_rub === 'number' ? row.tier_rub : null,
+          }
+        }
+        setPatronMap(next)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tab, isModerator, usersData])
 
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string | number; type: 'event' | 'ritual' | 'step'; title: string } | null>(null)
 
@@ -266,6 +297,45 @@ export default function Admin() {
     setEditUser(null); toast.success(t('admin.role_updated'))
   }
 
+  const savePatronStatus = async (uid: string) => {
+    if (isModerator || savingPatron) return
+    const trimmedTier = editPatronTier.trim()
+    let parsedTier: number | null = null
+    if (trimmedTier !== '') {
+      const n = Number(trimmedTier)
+      if (!Number.isFinite(n) || n < 50 || n > 1000000) {
+        toast.error('Уровень поддержки должен быть от 50 до 1 000 000 ₽ или пустым')
+        return
+      }
+      parsedTier = Math.round(n)
+    }
+
+    setSavingPatron(true)
+    const { error } = await supabase.rpc('set_user_patron_status', {
+      target_user_id: uid,
+      p_is_active: editPatronActive,
+      p_tier_rub: parsedTier,
+    })
+    setSavingPatron(false)
+
+    if (error) {
+      toast.error('Не удалось обновить статус попечителя')
+      return
+    }
+
+    setPatronMap((prev) => ({
+      ...prev,
+      [uid]: {
+        is_active: editPatronActive,
+        show_badge: prev[uid]?.show_badge ?? true,
+        tier_rub: parsedTier,
+      },
+    }))
+    await logAudit(editPatronActive ? 'grant_patron' : 'revoke_patron', 'patron_memberships', uid)
+    await mutate(ACTIVE_PATRONS_COUNT_SWR_KEY)
+    toast.success(t('admin.patron_saved'))
+  }
+
   const closeHelpRequest = async (id: string) => {
     await supabase.from('help_requests').update({ status: 'completed' }).eq('id', id)
     await logAudit('close', 'help_requests', id)
@@ -280,6 +350,7 @@ export default function Admin() {
     { id: 'help'     as Tab, label: t('admin.yardym'),         icon: Shield,    show: true },
     { id: 'meetings' as Tab, label: t('admin.meetings'),       icon: Settings,  show: true },
     { id: 'rituals'  as Tab, label: t('admin.rituals'),        icon: BookOpen,  show: true },
+    { id: 'support'  as Tab, label: t('admin.support'),        icon: Heart,     show: !isModerator },
     { id: 'settings' as Tab, label: t('admin.settings'),     icon: ToggleRight, show: !isModerator },
   ]
   const tabs = allTabs.filter(t => t.show)
@@ -388,12 +459,26 @@ export default function Admin() {
                           </div>
                         </div>
                         <div className="flex items-center gap-2 flex-shrink-0">
+                          {patronMap[u.id]?.is_active && (
+                            <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                              <Heart className="w-3 h-3" />
+                              Попечитель
+                            </span>
+                          )}
                           <span className={`text-xs px-2 py-0.5 rounded-full ${
                             u.role === 'admin' ? 'bg-purple-100 text-purple-700'
                               : u.role === 'moderator' ? 'bg-blue-100 text-blue-700'
                               : 'bg-gray-100 text-gray-600'
                           }`}>{u.role === 'admin' ? t('admin.role_admin') : u.role === 'moderator' ? t('admin.role_moderator') : t('admin.role_user')}</span>
-                          <button onClick={() => setEditUser(u as UserRow)} className="p-1.5 hover:bg-gray-100 rounded-lg">
+                          <button
+                            onClick={() => {
+                              const currentPatron = patronMap[u.id]
+                              setEditPatronActive(Boolean(currentPatron?.is_active))
+                              setEditPatronTier(currentPatron?.tier_rub ? String(currentPatron.tier_rub) : '')
+                              setEditUser(u as UserRow)
+                            }}
+                            className="p-1.5 hover:bg-gray-100 rounded-lg"
+                          >
                             <Edit className="w-4 h-4 text-gray-400" />
                           </button>
                         </div>
@@ -744,6 +829,11 @@ export default function Admin() {
           </div>
         )}
 
+        {/* SUPPORT & PATRONS CLUB */}
+        {!loading && tab === 'support' && !isModerator && (
+          <AdminSupportTab userId={user?.id} logAudit={logAudit} />
+        )}
+
         {/* SETTINGS / FEATURE TOGGLES */}
         {!loading && tab === 'settings' && (
           <div className="space-y-4">
@@ -876,6 +966,42 @@ export default function Admin() {
                   {editUser.role === role && <Check className="w-5 h-5" />}
                 </button>
               ))}
+            </div>
+            <div className="mt-5 pt-4 border-t border-gray-100 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-gray-800">{t('admin.patron_section_title')}</span>
+                <label className="inline-flex items-center gap-2 text-xs text-gray-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editPatronActive}
+                    onChange={(e) => setEditPatronActive(e.target.checked)}
+                    className="w-4 h-4 accent-amber-600"
+                  />
+                  <span>{t('admin.patron_active_label')}</span>
+                </label>
+              </div>
+              <input
+                type="number"
+                min={50}
+                max={1000000}
+                value={editPatronTier}
+                onChange={(e) => setEditPatronTier(e.target.value)}
+                placeholder={t('admin.patron_tier_placeholder')}
+                className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 outline-none"
+              />
+              {patronMap[editUser.id]?.is_active && !patronMap[editUser.id]?.show_badge && (
+                <p className="text-[11px] text-gray-500">
+                  Участник скрыл публичный бейдж (анонимная садака).
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={savingPatron}
+                onClick={() => savePatronStatus(editUser.id)}
+                className="w-full py-2.5 bg-amber-600 text-white rounded-xl text-sm font-semibold hover:bg-amber-700 disabled:opacity-60"
+              >
+                {savingPatron ? 'Сохранение...' : t('admin.save')}
+              </button>
             </div>
           </div>
         </div>

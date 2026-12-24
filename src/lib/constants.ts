@@ -17,4 +17,5 @@ export const BADGE_COLORS: Record<string, string> = {
   helper_5: 'text-emerald-500 bg-emerald-50 border-emerald-200',
   organizer: 'text-amber-500 bg-amber-50 border-amber-200',
   active: 'text-blue-500 bg-blue-50 border-blue-200',
+  patron: 'text-amber-700 bg-amber-50 border-amber-200',
 };
