@@ -21,7 +21,7 @@ const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024;
 
 function Profile() {
   const navigate = useNavigate();
-  const { user, profile, loading: authLoading, signOut, refreshProfile } = useAuth();
+  const { user, profile, profileError, loading: authLoading, signOut, refreshProfile } = useAuth();
   const [showLogout, setShowLogout] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showNotifSettings, setShowNotifSettings] = useState(false);
@@ -279,6 +279,11 @@ function Profile() {
             <User className="w-8 h-8 text-rose-600" />
           </div>
           <h2 className="text-xl font-bold text-gray-800">{t('profile.load_error')}</h2>
+          {profileError && (
+            <p className="text-xs text-gray-500 font-mono break-all bg-white border border-gray-200 rounded-lg px-3 py-2">
+              {profileError}
+            </p>
+          )}
           <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
             <Button onClick={() => refreshProfile()} className="bg-emerald-500 hover:bg-emerald-600 text-white">
               {t('profile.retry')}
