@@ -15,6 +15,10 @@ export type AnalyticsGoal =
   | 'push_subscribed'
   | 'prayer_city_changed'
   | 'qibla_opened'
+  | 'ramadan_opened'
+  | 'ramadan_fast_logged'
+  | 'qaza_updated'
+  | 'ramadan_dua_copied'
 
 type MetrikaFn = (...args: unknown[]) => void
 

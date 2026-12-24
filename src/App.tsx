@@ -11,6 +11,7 @@ import { Toaster } from 'sonner'
 import './index.css'
 
 const PrayerTimes = lazy(() => import('./pages/PrayerTimes'))
+const Ramadan = lazy(() => import('./pages/Ramadan'))
 const EthnoCalendar = lazy(() => import('./pages/EthnoCalendar'))
 const Rituals = lazy(() => import('./pages/Rituals'))
 const RitualDetail = lazy(() => import('./pages/RitualDetail'))
@@ -84,6 +85,7 @@ export default function App() {
             <Route path="/" element={<Layout />}>
               <Route index                    element={<Home />} />
               <Route path="prayer-times"      element={<PrayerTimes />} />
+              <Route path="ramadan"           element={<Ramadan />} />
               <Route path="ethno-calendar"    element={<EthnoCalendar />} />
               <Route path="rituals"           element={<Rituals />} />
               <Route path="rituals/:id"       element={<RitualDetail />} />

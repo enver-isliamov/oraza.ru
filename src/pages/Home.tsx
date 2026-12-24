@@ -20,6 +20,7 @@ import PwaInstallPrompt from '../components/PwaInstallPrompt'
 import SectionTabs from '../components/SectionTabs'
 import PrayerCountdown from '../components/PrayerCountdown'
 import CityPickerDialog from '../components/CityPickerDialog'
+import RamadanHomeBanner from '../components/RamadanHomeBanner'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -181,6 +182,15 @@ export default function Home() {
           </button>
         </div>
       </div>
+
+      {featureToggles.ramadan && (
+        <RamadanHomeBanner
+          city={city}
+          todayDateStr={todayDateStr}
+          todayPrayers={todayPrayers}
+          tomorrowPrayers={tomorrowPrayers}
+        />
+      )}
 
       {/* Urgent help */}
       {urgentHelp && (

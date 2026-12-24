@@ -152,7 +152,7 @@ export default function CommentsThread({
   }, [table, foreignKey, targetId, selectClause])
 
   useEffect(() => {
-    const safeQuery = mentionSearch.replace(/[^a-zA-Z0-9_\u0400-\u04FF-]/g, '')
+    const safeQuery = mentionSearch.replace(/[^\p{L}\p{N}_-]/gu, '')
     if (!safeQuery || safeQuery.length < 2) {
       setMentionSuggestions([])
       setShowMentions(false)
