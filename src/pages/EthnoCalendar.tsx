@@ -5,8 +5,8 @@ import {
   format, startOfMonth, endOfMonth, eachDayOfInterval,
   isSameMonth, isSameDay, addMonths, subMonths, getDay,
 } from 'date-fns';
-import { ru } from 'date-fns/locale';
-const crh = ru; // date-fns doesn't have crh locale, using ru as fallback
+import { getDateFnsLocale } from '../lib/dateLocales';
+import { isCrhLanguage, pickLocalizedText } from '../lib/crhTranslit';
 import { useEthnoEvents } from '../hooks/useEthnoEvents';
 import { EthnoEventRow } from '../lib/supabase';
 import SectionTabs from '../components/SectionTabs';
@@ -19,8 +19,8 @@ function EthnoCalendar() {
   const [selectedEvent, setSelectedEvent] = useState<EthnoEventRow | null>(null);
   const { events, loading, upcoming } = useEthnoEvents();
 
-  const currentLocale = i18n.language === 'crh' ? crh : ru;
-  const isCrh = i18n.language === 'crh';
+  const currentLocale = getDateFnsLocale(i18n.language);
+  const isCrh = isCrhLanguage(i18n.language);
 
   const monthStart = startOfMonth(currentMonth);
   const days = eachDayOfInterval({ start: monthStart, end: endOfMonth(monthStart) });
@@ -144,8 +144,8 @@ function EthnoCalendar() {
                       </div>
                     </div>
                     <div className="flex-1">
-                      <h3 className="font-semibold text-gray-800">{isCrh && event.title_crh ? event.title_crh : event.title}</h3>
-                      <p className="text-sm text-gray-500 mt-1 line-clamp-2">{isCrh && event.description_crh ? event.description_crh : event.description}</p>
+                      <h3 className="font-semibold text-gray-800">{pickLocalizedText(event.title, event.title_crh, i18n.language)}</h3>
+                      <p className="text-sm text-gray-500 mt-1 line-clamp-2">{pickLocalizedText(event.description || '', event.description_crh, i18n.language)}</p>
                       <span className={`inline-block mt-2 text-xs px-2 py-0.5 rounded ${
                         event.type === 'holiday' ? 'bg-emerald-100 text-emerald-700' :
                         event.type === 'memorial' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'
@@ -175,32 +175,32 @@ function EthnoCalendar() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <DialogTitle className="text-xl font-bold text-gray-800 leading-snug">
-                      {isCrh && selectedEvent.title_crh ? selectedEvent.title_crh : selectedEvent.title}
+                      {pickLocalizedText(selectedEvent.title, selectedEvent.title_crh, i18n.language)}
                     </DialogTitle>
                     {isCrh && selectedEvent.title_crh ? (
                       <p className="text-sm text-gray-500 mt-1">{selectedEvent.title}</p>
                     ) : (
-                      selectedEvent.title_crh && <p className="text-sm text-gray-500 mt-1">{selectedEvent.title_crh}</p>
+                      selectedEvent.title_crh && <p className="text-sm text-gray-500 mt-1">{pickLocalizedText(selectedEvent.title, selectedEvent.title_crh, 'crh-Latn')}</p>
                     )}
                   </div>
                 </div>
               </DialogHeader>
               <div className="space-y-4">
-                {(isCrh && selectedEvent.description_crh ? selectedEvent.description_crh : selectedEvent.description) && (
+                {pickLocalizedText(selectedEvent.description || '', selectedEvent.description_crh, i18n.language) && (
                   <div>
                     <h3 className="font-semibold text-gray-700 mb-1">{t('calendar.description')}</h3>
-                    <p className="text-gray-600">{isCrh && selectedEvent.description_crh ? selectedEvent.description_crh : selectedEvent.description}</p>
+                    <p className="text-gray-600">{pickLocalizedText(selectedEvent.description || '', selectedEvent.description_crh, i18n.language)}</p>
                   </div>
                 )}
                 {!isCrh && selectedEvent.description_crh && (
                   <div>
                     <h3 className="font-semibold text-gray-700 mb-1">{t('calendar.crh_desc')}</h3>
-                    <p className="text-gray-600 italic">{selectedEvent.description_crh}</p>
+                    <p className="text-gray-600 italic">{pickLocalizedText(selectedEvent.description || '', selectedEvent.description_crh, 'crh-Latn')}</p>
                   </div>
                 )}
                 {isCrh && selectedEvent.description && (
                   <div>
-                    <h3 className="font-semibold text-gray-700 mb-1">Rusça</h3>
+                    <h3 className="font-semibold text-gray-700 mb-1">{pickLocalizedText('По-русски', 'Rusça', i18n.language)}</h3>
                     <p className="text-gray-600 italic">{selectedEvent.description}</p>
                   </div>
                 )}

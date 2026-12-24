@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Calendar, Plus, Bell, Users, ChevronRight, Search, Heart } from 'lucide-react';
 import { format } from 'date-fns';
-import { ru, tr } from 'date-fns/locale';
+import { getDateFnsLocale } from '../lib/dateLocales';
 import { useNavigate } from 'react-router-dom';
 import { useMeetings } from '../hooks/useMeetings';
 import { useAuth } from '../hooks/useAuth';
@@ -24,7 +24,7 @@ function VillageMeetings() {
   const { user } = useAuth();
   const { meetings, loading, toggleAttend, toggleSubscribe, addMeeting, updateMeeting, isGoing, isSubscribed } = useMeetings(user?.id ?? null);
 
-  const dateLocale = i18n.language === 'crh' ? tr : ru;
+  const dateLocale = getDateFnsLocale(i18n.language);
 
   const [showAdd, setShowAdd] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);

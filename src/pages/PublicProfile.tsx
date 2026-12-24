@@ -5,6 +5,7 @@ import { ArrowLeft, MapPin, Star, Shield, MessageCircle, Calendar } from 'lucide
 import { supabase, Profile } from '../lib/supabase';
 import { useAuth } from '../hooks/useAuth';
 import { ICON_MAP, BADGE_COLORS } from '../lib/constants';
+import { formatShortDate } from '../lib/dateLocales';
 
 export default function PublicProfile() {
   const { t, i18n } = useTranslation();
@@ -82,7 +83,7 @@ export default function PublicProfile() {
 
           <div className="flex items-center justify-center gap-1.5 text-xs text-gray-400 mb-4">
             <Calendar className="w-3.5 h-3.5" />
-            <span>{t('public_profile.member_since')} {new Date(profile.created_at).toLocaleDateString(i18n.language === 'crh' ? 'tr-TR' : 'ru-RU')}</span>
+            <span>{t('public_profile.member_since')} {formatShortDate(profile.created_at, i18n.language)}</span>
           </div>
 
           <div className="flex items-center justify-center gap-4 w-full border-t border-gray-100 pt-4 mt-2">

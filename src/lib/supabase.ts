@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import type { AppLanguage } from './crhTranslit'
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string
@@ -27,7 +28,7 @@ export type ProfileBadge = {
 export type Profile = {
   id: string; name: string; username?: string | null; avatar_url?: string | null
   role: 'user' | 'moderator' | 'admin'; provider?: string
-  language?: 'ru' | 'crh'; phone?: string | null
+  language?: AppLanguage | 'crh'; phone?: string | null
   bio?: string | null; village?: string | null
   created_at: string; last_login?: string
   trust_score?: number; badges?: ProfileBadge[] | null

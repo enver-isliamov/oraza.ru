@@ -3,6 +3,7 @@ import { Session, User } from '@supabase/supabase-js'
 import useSWR, { mutate } from 'swr'
 import { supabase, Profile } from '../lib/supabase'
 import i18n from '../i18n'
+import { normalizeAppLanguage } from '../lib/crhTranslit'
 
 type AuthContextValue = {
   session: Session | null
@@ -94,8 +95,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } as Profile
       }
 
-      if (data.language && data.language !== i18n.language) {
-        i18n.changeLanguage(data.language)
+      if (data.language) {
+        const normalizedProfileLang = normalizeAppLanguage(data.language)
+        if (normalizedProfileLang !== normalizeAppLanguage(i18n.language)) {
+          i18n.changeLanguage(normalizedProfileLang)
+        }
       }
       return data as Profile
     }

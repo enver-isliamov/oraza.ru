@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { format } from 'date-fns'
-import { ru } from 'date-fns/locale'
+import { getDateFnsLocale, formatLocalizedNumber } from '../lib/dateLocales'
+import { pickLocalizedText } from '../lib/crhTranslit'
 import {
   BookOpen,
   Calendar,
@@ -68,7 +69,7 @@ const STATUS_BADGE_CLASSES: Record<FastingStatus, string> = {
 export default function Ramadan() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
-  const isCrh = i18n.language === 'crh'
+  const dateLocale = getDateFnsLocale(i18n.language)
   const { user } = useAuth()
   const { city, selectPresetCity, detectGeolocation, detecting } = useSelectedCity()
 
@@ -119,7 +120,7 @@ export default function Ramadan() {
     [todayPrayers, tomorrowPrayers, now]
   )
 
-  const cityDisplayName = isCrh ? city.nameCrh : city.nameRu
+  const cityDisplayName = pickLocalizedText(city.nameRu, city.nameCrh, i18n.language)
   const lastDayDateStr = useMemo(
     () => getRamadanDayDate(status.season, status.season.daysCount),
     [status.season]
@@ -160,7 +161,7 @@ export default function Ramadan() {
     return {
       day: selectedDay,
       dateStr,
-      formattedDate: format(midday, 'd MMMM yyyy', { locale: ru }),
+      formattedDate: format(midday, 'd MMMM yyyy', { locale: dateLocale }),
       times,
       isOddNight: (ODD_QADR_NIGHTS as readonly number[]).includes(selectedDay),
       isQadr27: selectedDay === 27,
@@ -241,7 +242,7 @@ export default function Ramadan() {
                           day: status.currentDay,
                           total: status.season.daysCount,
                         })
-                      : `${format(dateKeyToMiddayDate(status.season.startDate), 'd MMM', { locale: ru })} — ${format(dateKeyToMiddayDate(lastDayDateStr), 'd MMM', { locale: ru })} · ${t('ramadan.eid_label')}: ${format(dateKeyToMiddayDate(status.season.eidDate), 'd MMM', { locale: ru })}`}
+                      : `${format(dateKeyToMiddayDate(status.season.startDate), 'd MMM', { locale: dateLocale })} — ${format(dateKeyToMiddayDate(lastDayDateStr), 'd MMM', { locale: dateLocale })} · ${t('ramadan.eid_label')}: ${format(dateKeyToMiddayDate(status.season.eidDate), 'd MMM', { locale: dateLocale })}`}
                   </p>
                 </div>
               </div>
@@ -444,7 +445,7 @@ export default function Ramadan() {
                           dayStatus ? 'opacity-90' : 'text-gray-500'
                         }`}
                       >
-                        {format(dateKeyToMiddayDate(dateStr), 'd MMM', { locale: ru })}
+                        {format(dateKeyToMiddayDate(dateStr), 'd MMM', { locale: dateLocale })}
                       </span>
                     </button>
                   )
@@ -605,10 +606,10 @@ export default function Ramadan() {
         {activeTab === 'duas' && (
           <div className="space-y-3">
             {RAMADAN_DUAS.map((dua) => {
-              const title = isCrh ? dua.titleCrh : dua.titleRu
-              const transcription = isCrh ? dua.transcriptionCrh : dua.transcriptionRu
-              const translation = isCrh ? dua.translationCrh : dua.translationRu
-              const source = isCrh ? dua.sourceCrh : dua.sourceRu
+              const title = pickLocalizedText(dua.titleRu, dua.titleCrh, i18n.language)
+              const transcription = pickLocalizedText(dua.transcriptionRu, dua.transcriptionCrh, i18n.language)
+              const translation = pickLocalizedText(dua.translationRu, dua.translationCrh, i18n.language)
+              const source = pickLocalizedText(dua.sourceRu, dua.sourceCrh, i18n.language)
               const copyPayload = `${title}\n${dua.arabic}\n${transcription}\n${translation}`
 
               return (
@@ -682,7 +683,7 @@ export default function Ramadan() {
                         </div>
                       </div>
                       <span className="text-xs font-semibold tabular-nums flex-shrink-0">
-                        {format(dateKeyToMiddayDate(nightDate), 'd MMM', { locale: ru })}
+                        {format(dateKeyToMiddayDate(nightDate), 'd MMM', { locale: dateLocale })}
                       </span>
                     </div>
                   )
@@ -696,7 +697,7 @@ export default function Ramadan() {
                 {LAST_TEN_CHECKLIST.map((item) => (
                   <div key={item.id} className="flex items-start gap-2 text-xs text-gray-700">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-                    <span className="leading-relaxed">{isCrh ? item.crh : item.ru}</span>
+                    <span className="leading-relaxed">{pickLocalizedText(item.ru, item.crh, i18n.language)}</span>
                   </div>
                 ))}
               </div>
@@ -764,7 +765,7 @@ export default function Ramadan() {
                   {t('ramadan.fitr_total_label')}
                 </span>
                 <span className="text-lg font-black text-emerald-700 tabular-nums">
-                  {fitrTotal.toLocaleString('ru-RU')} ₽
+                  {formatLocalizedNumber(fitrTotal, i18n.language)} ₽
                 </span>
               </div>
 

@@ -1,10 +1,9 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
+import { deepTranslitResource, normalizeAppLanguage } from './lib/crhTranslit';
 
-const resources = {
-  ru: {
-    translation: {
+const ruTranslation = {
       "nav": {
         "home": "Главная",
         "namaz": "Намаз",
@@ -14,6 +13,12 @@ const resources = {
         "rituals": "Обряды",
         "profile": "Профиль",
         "sections": "Разделы"
+      },
+      "header": {
+        "region_crimea": "Крым",
+        "login": "Войти",
+        "profile": "Профиль",
+        "language_aria": "Переключить язык интерфейса"
       },
       "common": {
         "save": "Сохранить",
@@ -135,6 +140,9 @@ const resources = {
         "telegram_step_1": "Откройте бота",
         "telegram_step_2": "Отправьте команду:",
         "language_label": "Язык",
+        "lang_ru": "Русский",
+        "lang_crh_cyrl": "Къырымтатарджа (кириллица)",
+        "lang_crh_latn": "Qırımtatarca (latinka)",
         "dark_mode": "Темная тема",
         "in_development": "В разработке",
         "push_notifications": "Push-уведомления",
@@ -451,7 +459,7 @@ const resources = {
         "meetings_sub": "События и сборы",
         "yardym_sub": "Взаимопомощь",
         "calendar_sub": "Праздники",
-        "rituals_sub": "Nikâh, Cenaze",
+        "rituals_sub": "Никях, Дженазе",
         "support": "Поддержать проект",
         "notifications": "Уведомления",
         "login_button": "Войти в аккаунт",
@@ -749,19 +757,24 @@ const resources = {
         "fidya_title": "Фидия",
         "fidya_desc": "Фидия выплачивается за каждый пропущенный день поста теми, кто по стойким медицинским причинам или возрасту не может поститься и не имеет возможности восполнить пост позже (по нормам, публикуемым местным муфтиятом)."
       }
-    }
-  },
-  crh: {
-    translation: {
+};
+
+const crhLatnTranslation = {
       "nav": {
         "home": "Baş saife",
         "namaz": "Namaz",
         "calendar": "Taqvim",
         "yardym": "Yardım",
-        "meetings": "Qoydeşler",
+        "meetings": "Köydeşler",
         "rituals": "Adetler",
         "profile": "Profil",
         "sections": "Bölükler"
+      },
+      "header": {
+        "region_crimea": "Qırım",
+        "login": "Kiriş",
+        "profile": "Profil",
+        "language_aria": "İnterfeys tilini deñiştirmek"
       },
       "common": {
         "save": "Saqlamaq",
@@ -824,7 +837,7 @@ const resources = {
         "next_prayer": "Nevbetteki",
         "prayer_done": "Bugün eda etildi",
         "upcoming_events": "Yaqın vaqıttaki vaqialar",
-        "village_meetings": "Qoydeşler",
+        "village_meetings": "Köydeşler",
         "welcome_guest": "Selâm aleykum!",
         "welcome_user": "Selâm, {{name}}!",
         "today": "bugün",
@@ -883,6 +896,9 @@ const resources = {
         "telegram_step_1": "Botnı açıñız",
         "telegram_step_2": "Komandanı yollamaq:",
         "language_label": "Til",
+        "lang_ru": "Русский",
+        "lang_crh_cyrl": "Къырымтатарджа (кириллица)",
+        "lang_crh_latn": "Qırımtatarca (latinka)",
         "dark_mode": "Qara tema",
         "in_development": "İşlenmekte",
         "push_notifications": "Push-bildirişler",
@@ -1051,13 +1067,13 @@ const resources = {
         "note_desc": "Adetler çeşit bölgelerde ve ailelerde biraz farqlı ola bile. Qartlar ve diniy erbaplarnen danışmaq tavsiye etile."
       },
       "meetings": {
-        "title": "Qoydeşler",
+        "title": "Köydeşler",
         "subtitle": "Vaqialar ve tedbirler",
-        "add": "Qoшmaq",
+        "add": "Qoşmaq",
         "search_placeholder": "Köy, teşkilâtçı boyunça qıdırış...",
         "upcoming": "Nevbetteki körüşüvler",
         "no_upcoming": "Nevbetteki körüşüvler yoq",
-        "no_upcoming_desc": "Şimdilik kimse körüşüv planlaştırmadı. Eğer siz teşkilâtçı olsañız, «Qoшmaq» dögmesini basıñız.",
+        "no_upcoming_desc": "Şimdilik kimse körüşüv planlaştırmadı. Eğer siz teşkilâtçı olsañız, «Qoşmaq» dögmesini basıñız.",
         "login_prompt": "Körüşüvge yazılmaq ve bildirişler almaq içün sistemiñizge kiriñiz.",
         "organizer": "Teşkilâtçı",
         "location": "Keçirilgen yer",
@@ -1102,7 +1118,7 @@ const resources = {
         "fund_update": "Yañartmaq",
         "fund_instructions_label": "İştirakçılar içün ihtar",
         "fund_instructions_placeholder": "Paranı nasıl yollamalı ve olar ne içün kerek...",
-        "fund_contribute": "İssa qoшmaq",
+        "fund_contribute": "İssa qoşmaq",
         "fund_no_link": "Para toplavı bağlantısını qoşuñız (CloudTips)",
         "participants": "İştirakçılar",
         "subscribers": "bildiriş alıcı",
@@ -1120,7 +1136,7 @@ const resources = {
         "subscribe": "Bildirişler almaq",
         "unsubscribe": "Bildirişlerden vazgeçmek",
         "time_not_set": "Tam vaqıt belgilenecek",
-        "add_to_calendar": "Google Taqvimine qoшmaq",
+        "add_to_calendar": "Google Taqvimine qoşmaq",
         "open_maps": "Yandex Haritalarında açmaq",
         "at_time": "saat {{time}}-da",
         "new_comment_notification": "Körüşüvge yañı tefsir",
@@ -1188,7 +1204,7 @@ const resources = {
         "ethno_calendar": "Taqvim",
         "rituals": "Adetler",
         "yardym": "Yardım",
-        "meetings": "Qoydeşler",
+        "meetings": "Köydeşler",
         "meetings_sub": "Vaqialar ve toplavlar",
         "yardym_sub": "Yardımlaşuv",
         "calendar_sub": "Bayramlar",
@@ -1292,7 +1308,7 @@ const resources = {
         "no_urgent_desc": "Er şey tınç, ve bu yahşı",
         "all_requests": "Bütün muracaatlar",
         "no_requests": "Faal muracaatlar yoq",
-        "no_requests_desc": "Şimdilik kimse yardım sorağan yoq. Eğer size bir şey kerek olsa, «Qoшmaq» dögmesini basıñız.",
+        "no_requests_desc": "Şimdilik kimse yardım sorağan yoq. Eğer size bir şey kerek olsa, «Qoşmaq» dögmesini basıñız.",
         "responses_count": "Otquvlar: {{count}}",
         "discussion": "Muzakere",
         "edit": "Deñiştirmek",
@@ -1325,7 +1341,7 @@ const resources = {
         "publish": "Derc etmek",
         "publishing": "Derc etilmekte...",
         "respond_confirm_title": "Yardım etmege azırsıñızmı?",
-        "respond_confirm_desc": "«Tasdiqlamaq» dögmesini basıp, azırlığıñıznı bildiresiñiz. Teşkilâtçı otquvıñıznı köreceк ve siznen bağlanıp bilecek.",
+        "respond_confirm_desc": "«Tasdiqlamaq» dögmesini basıp, azırlığıñıznı bildiresiñiz. Teşkilâtçı otquvıñıznı körecek ve siznen bağlanıp bilecek.",
         "close_confirm_title": "Muracaatnı qapatmaq?",
         "close_confirm_desc": "Bu muracaatnı qapatmağa isteyisiz mi? O tamamlanğan dep belgilenecek ve faal muracaatlar arasında kösterilmeycek.",
         "comments_title": "Muzakere",
@@ -1490,19 +1506,52 @@ const resources = {
         "fidya_title": "Fidye",
         "fidya_desc": "Fidye, sağlığı ya da yaşı sebebinen oraza tutıp ve soñra qaza etip olamağanlar tarafından er bir qaçırılğan kün içün berile (yerli muftiyat ilân etken qaidelerge binaen)."
       }
-    }
-  }
 };
+
+const crhCyrlBase = deepTranslitResource(crhLatnTranslation);
+const crhCyrlTranslation = {
+  ...crhCyrlBase,
+  profile: {
+    ...crhCyrlBase.profile,
+    lang_ru: 'Русский',
+    lang_crh_cyrl: 'Къырымтатарджа (кириллица)',
+    lang_crh_latn: 'Qırımtatarca (latinka)',
+  },
+};
+
+const resources = {
+  ru: { translation: ruTranslation },
+  'crh-Latn': { translation: crhLatnTranslation },
+  'crh-Cyrl': { translation: crhCyrlTranslation },
+  crh: { translation: crhLatnTranslation },
+};
+
+function syncDocumentLang(lang?: string | null) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.lang = normalizeAppLanguage(lang);
+}
 
 i18n
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
     resources,
-    fallbackLng: 'ru',
+    supportedLngs: ['ru', 'crh-Cyrl', 'crh-Latn', 'crh'],
+    load: 'currentOnly',
+    fallbackLng: {
+      'crh-Cyrl': ['crh-Latn', 'ru'],
+      'crh-Latn': ['ru'],
+      crh: ['crh-Latn', 'ru'],
+      default: ['ru'],
+    },
     interpolation: {
-      escapeValue: false
-    }
+      escapeValue: false,
+    },
   });
+
+syncDocumentLang(i18n.language);
+i18n.on('languageChanged', (nextLang) => {
+  syncDocumentLang(nextLang);
+});
 
 export default i18n;

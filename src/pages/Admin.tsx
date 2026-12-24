@@ -78,34 +78,55 @@ export default function Admin() {
     fetcher
   );
   const [patronMap, setPatronMap] = useState<Record<string, { is_active: boolean; show_badge: boolean; tier_rub: number | null }>>({})
+  const [patronMapLoading, setPatronMapLoading] = useState(false)
+  const [patronMapLoadedKey, setPatronMapLoadedKey] = useState<string | null>(null)
   const [editPatronActive, setEditPatronActive] = useState(false)
   const [editPatronTier, setEditPatronTier] = useState('')
   const [savingPatron, setSavingPatron] = useState(false)
 
+  const currentUsersKey = usersData?.data?.map((u) => u.id).join(',') ?? ''
+  const patronDataReady = Boolean(currentUsersKey) && !patronMapLoading && patronMapLoadedKey === currentUsersKey
+
   useEffect(() => {
     const ids = usersData?.data?.map((u) => u.id) ?? []
-    if (tab !== 'users' || isModerator || ids.length === 0) return
+    if (tab !== 'users' || isModerator || ids.length === 0) {
+      setPatronMapLoading(false)
+      return
+    }
+    const key = ids.join(',')
     let cancelled = false
+    setPatronMapLoading(true)
     supabase
       .from('patron_memberships')
       .select('user_id, is_active, show_badge, tier_rub')
       .in('user_id', ids)
       .then(({ data, error }) => {
-        if (cancelled || error || !data) return
-        const next: Record<string, { is_active: boolean; show_badge: boolean; tier_rub: number | null }> = {}
-        for (const row of data as Array<{ user_id: string; is_active: boolean; show_badge: boolean; tier_rub: number | null }>) {
-          next[row.user_id] = {
-            is_active: Boolean(row.is_active),
-            show_badge: Boolean(row.show_badge),
-            tier_rub: typeof row.tier_rub === 'number' ? row.tier_rub : null,
+        if (cancelled) return
+        if (!error && data) {
+          const next: Record<string, { is_active: boolean; show_badge: boolean; tier_rub: number | null }> = {}
+          for (const row of data as Array<{ user_id: string; is_active: boolean; show_badge: boolean; tier_rub: number | null }>) {
+            next[row.user_id] = {
+              is_active: Boolean(row.is_active),
+              show_badge: Boolean(row.show_badge),
+              tier_rub: typeof row.tier_rub === 'number' ? row.tier_rub : null,
+            }
           }
+          setPatronMap(next)
+          setPatronMapLoadedKey(key)
         }
-        setPatronMap(next)
+        setPatronMapLoading(false)
       })
     return () => {
       cancelled = true
     }
   }, [tab, isModerator, usersData])
+
+  useEffect(() => {
+    if (!editUser || !patronDataReady) return
+    const currentPatron = patronMap[editUser.id]
+    setEditPatronActive(Boolean(currentPatron?.is_active))
+    setEditPatronTier(currentPatron?.tier_rub ? String(currentPatron.tier_rub) : '')
+  }, [editUser, patronDataReady, patronMap])
 
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string | number; type: 'event' | 'ritual' | 'step'; title: string } | null>(null)
 
@@ -298,7 +319,7 @@ export default function Admin() {
   }
 
   const savePatronStatus = async (uid: string) => {
-    if (isModerator || savingPatron) return
+    if (isModerator || savingPatron || !patronDataReady) return
     const trimmedTier = editPatronTier.trim()
     let parsedTier: number | null = null
     if (trimmedTier !== '') {
@@ -970,9 +991,10 @@ export default function Admin() {
             <div className="mt-5 pt-4 border-t border-gray-100 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-gray-800">{t('admin.patron_section_title')}</span>
-                <label className="inline-flex items-center gap-2 text-xs text-gray-600 cursor-pointer">
+                <label className={`inline-flex items-center gap-2 text-xs text-gray-600 ${patronDataReady ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'}`}>
                   <input
                     type="checkbox"
+                    disabled={!patronDataReady || savingPatron}
                     checked={editPatronActive}
                     onChange={(e) => setEditPatronActive(e.target.checked)}
                     className="w-4 h-4 accent-amber-600"
@@ -980,27 +1002,31 @@ export default function Admin() {
                   <span>{t('admin.patron_active_label')}</span>
                 </label>
               </div>
+              {!patronDataReady && (
+                <p className="text-xs text-gray-500">Загрузка статуса…</p>
+              )}
               <input
                 type="number"
                 min={50}
                 max={1000000}
+                disabled={!patronDataReady || savingPatron}
                 value={editPatronTier}
                 onChange={(e) => setEditPatronTier(e.target.value)}
                 placeholder={t('admin.patron_tier_placeholder')}
-                className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 outline-none"
+                className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 outline-none disabled:bg-gray-50 disabled:opacity-60"
               />
-              {patronMap[editUser.id]?.is_active && !patronMap[editUser.id]?.show_badge && (
+              {patronDataReady && patronMap[editUser.id]?.is_active && !patronMap[editUser.id]?.show_badge && (
                 <p className="text-[11px] text-gray-500">
                   Участник скрыл публичный бейдж (анонимная садака).
                 </p>
               )}
               <button
                 type="button"
-                disabled={savingPatron}
+                disabled={!patronDataReady || savingPatron}
                 onClick={() => savePatronStatus(editUser.id)}
                 className="w-full py-2.5 bg-amber-600 text-white rounded-xl text-sm font-semibold hover:bg-amber-700 disabled:opacity-60"
               >
-                {savingPatron ? 'Сохранение...' : t('admin.save')}
+                {!patronDataReady ? 'Загрузка статуса…' : savingPatron ? 'Сохранение...' : t('admin.save')}
               </button>
             </div>
           </div>

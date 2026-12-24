@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { format } from 'date-fns'
-import { ru, tr } from 'date-fns/locale'
+import { getDateFnsLocale } from '../lib/dateLocales'
 import { useTranslation, Trans } from 'react-i18next'
 import { useNotifications, AppNotification } from '../hooks/useNotifications'
 import { useAuth } from '../hooks/useAuth'
@@ -74,7 +74,7 @@ export default function Notifications() {
   const [isUpdatingPush, setIsUpdatingPush] = useState(false)
   const [telegramLinked, setTelegramLinked] = useState<boolean | null>(null)
 
-  const dateLocale = i18n.language === 'crh' ? tr : ru
+  const dateLocale = getDateFnsLocale(i18n.language)
 
   const refreshPushStatus = useCallback(async () => {
     const userAgent = window.navigator.userAgent.toLowerCase()
