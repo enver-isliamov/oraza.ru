@@ -1,10 +1,10 @@
 import { useNavigate } from 'react-router-dom'
-import { ChevronDown, ChevronRight, MapPin, Heart, AlertCircle, Share2, Check } from 'lucide-react'
+import { ChevronDown, ChevronRight, MapPin, Heart, AlertCircle, Share2, Check, Users } from 'lucide-react'
 import { useEthnoEvents } from '../hooks/useEthnoEvents'
 import { useTodayPrayers, usePrayerCompletions } from '../hooks/usePrayerTimes'
 import { useSelectedCity } from '../hooks/useSelectedCity'
 import { useHelpRequests } from '../hooks/useHelpRequests'
-import { useMeetings } from '../hooks/useMeetings'
+import { useMeetings, useMeetingAttendeePreview } from '../hooks/useMeetings'
 import { useAuth } from '../hooks/useAuth'
 import { useFeatureToggles } from '../hooks/useFeatureToggles'
 import {
@@ -41,6 +41,7 @@ export default function Home() {
   const upcomingEvents = useMemo(() => upcoming(3), [upcoming])
   const urgentHelp = useMemo(() => urgent[0], [urgent])
   const upcomingMeeting = useMemo(() => meetings[0], [meetings])
+  const attendeePreview = useMeetingAttendeePreview(upcomingMeeting?.id)
   const hijri = useMemo(
     () => getHijriDate(todayDate, city.timeZone),
     [todayDate, city.timeZone]
@@ -184,7 +185,7 @@ export default function Home() {
       {/* Urgent help */}
       {urgentHelp && (
         <div className="px-4 pt-6">
-          <button onClick={() => navigate('/micro-yardym')} className="w-full bg-rose-50 border border-rose-100 rounded-2xl p-5 text-left touch-feedback shadow-sm hover:border-rose-200 transition-colors">
+          <button onClick={() => navigate(`/yardym/${urgentHelp.id}`)} className="w-full bg-rose-50 border border-rose-100 rounded-2xl p-5 text-left touch-feedback shadow-sm hover:border-rose-200 transition-colors">
             <div className="flex items-center gap-2 mb-3">
               <div className="w-8 h-8 bg-rose-100 rounded-full flex items-center justify-center">
                 <AlertCircle className="w-5 h-5 text-rose-500" />
@@ -278,11 +279,30 @@ export default function Home() {
             <div className="mt-4 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs text-gray-500">
                 <div className="flex -space-x-2 mr-1">
-                  {[1,2,3].map(i => (
-                    <div key={i} className="w-6 h-6 rounded-full border-2 border-white bg-gray-200 flex items-center justify-center text-[8px] font-bold text-gray-400">
-                      {i}
+                  {attendeePreview.length > 0 ? (
+                    attendeePreview.map(attendee => (
+                      <div
+                        key={attendee.id}
+                        className="w-6 h-6 rounded-full border-2 border-white bg-emerald-100 flex items-center justify-center text-[10px] font-bold text-emerald-700 overflow-hidden"
+                        title={attendee.name}
+                      >
+                        {attendee.avatar_url ? (
+                          <img
+                            src={attendee.avatar_url}
+                            alt={attendee.name}
+                            className="w-full h-full object-cover"
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <span>{attendee.name[0]?.toUpperCase() || 'U'}</span>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <div className="w-6 h-6 rounded-full border-2 border-white bg-gray-100 flex items-center justify-center text-gray-400">
+                      <Users className="w-3.5 h-3.5" />
                     </div>
-                  ))}
+                  )}
                 </div>
                 <span className="font-medium">+{upcomingMeeting.attendees_count ?? 0} {t('home.attendees')}</span>
               </div>

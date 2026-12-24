@@ -1,17 +1,18 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useTranslation, Trans } from 'react-i18next';
-import { Heart, Phone, MapPin, AlertCircle, Plus, X, Droplets, Banknote, HelpCircle, MessageCircle, Send, Check, Flag, Search, Filter } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Heart, Phone, MapPin, AlertCircle, Plus, Droplets, Banknote, HelpCircle, MessageCircle, Check, Flag, Search, Filter } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { useHelpRequests } from '../hooks/useHelpRequests';
 import { useAuth } from '../hooks/useAuth';
-import { HelpRequestRow, HelpRequestCommentRow, supabase } from '../lib/supabase';
+import { HelpRequestRow, supabase } from '../lib/supabase';
 import { getSafePaymentUrl, isValidOptionalPaymentUrl, normalizePaymentUrl } from '../lib/urlValidation';
 import { useFeatureToggles } from '../hooks/useFeatureToggles';
 import { reachGoal } from '../lib/analytics';
 import { Skeleton } from '../components/ui/Skeleton';
 import SectionTabs from '../components/SectionTabs';
+import CommentsThread from '../components/CommentsThread';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
@@ -49,14 +50,6 @@ function MicroYardym() {
   const [showCommentsModal, setShowCommentsModal] = useState<HelpRequestRow | null>(null);
   const [showReportModal, setShowReportModal] = useState<{ type: 'help_request' | 'comment', id: string } | null>(null);
   const [reportReason, setReportReason] = useState('');
-  const [comments, setComments] = useState<(HelpRequestCommentRow & { author: { name: string, avatar_url: string, role: string, username: string | null } })[]>([]);
-  const [newComment, setNewComment] = useState('');
-  const [replyTo, setReplyTo] = useState<string | null>(null);
-  const [mentionSearch, setMentionSearch] = useState('');
-  const [mentionSuggestions, setMentionSuggestions] = useState<{ id: string, name: string, username: string | null, avatar_url: string | null }[]>([]);
-  const [showMentions, setShowMentions] = useState(false);
-  const [mentionIndex, setMentionIndex] = useState(-1);
-  const [loadingComments, setLoadingComments] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   // IDs обращений на которые текущий юзер уже откликнулся (из БД)
   const [alreadyResponded, setAlreadyResponded] = useState<Set<string>>(new Set());
@@ -70,169 +63,6 @@ function MicroYardym() {
         if (data) setAlreadyResponded(new Set(data.map(r => r.request_id)));
       });
   }, [user]);
-
-  useEffect(() => {
-    if (!showCommentsModal) {
-      setComments([]);
-      return;
-    }
-    const fetchComments = async () => {
-      setLoadingComments(true);
-      const { data, error } = await supabase
-        .from('help_request_comments')
-        .select(`
-          id, request_id, author_id, content, created_at, parent_id,
-          author:profiles!help_request_comments_author_id_fkey(name, avatar_url, role, username)
-        `)
-        .eq('request_id', showCommentsModal.id)
-        .order('created_at', { ascending: true });
-      
-      if (data && !error) {
-        setComments(data as any);
-      }
-      setLoadingComments(false);
-    };
-    fetchComments();
-
-    // Real-time subscription
-    const channel = supabase
-      .channel(`help_comments_${showCommentsModal.id}`)
-      .on('postgres_changes', { 
-        event: 'INSERT', 
-        schema: 'public', 
-        table: 'help_request_comments',
-        filter: `request_id=eq.${showCommentsModal.id}`
-      }, async (payload) => {
-        // Fetch the full comment with author details
-        const { data, error } = await supabase
-          .from('help_request_comments')
-          .select(`
-            id, request_id, author_id, content, created_at, parent_id,
-            author:profiles!help_request_comments_author_id_fkey(name, avatar_url, role, username)
-          `)
-          .eq('id', payload.new.id)
-          .single();
-        
-        if (data && !error) {
-          setComments(prev => {
-            if (prev.some(c => c.id === data.id)) return prev;
-            return [...prev, data as any];
-          });
-        }
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [showCommentsModal]);
-
-  useEffect(() => {
-    if (!mentionSearch || mentionSearch.length < 2) {
-      setMentionSuggestions([]);
-      setShowMentions(false);
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      const { data } = await supabase
-        .from('profiles')
-        .select('id, name, username, avatar_url')
-        .or(`username.ilike.%${mentionSearch}%,name.ilike.%${mentionSearch}%`)
-        .limit(5);
-      
-      if (data) {
-        setMentionSuggestions(data);
-        setShowMentions(data.length > 0);
-      }
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [mentionSearch]);
-
-  const handleCommentChange = (val: string) => {
-    setNewComment(val);
-    
-    // Detect @mention
-    const cursorPosition = (document.activeElement as HTMLTextAreaElement)?.selectionStart || 0;
-    const textBeforeCursor = val.slice(0, cursorPosition);
-    const lastAtSymbol = textBeforeCursor.lastIndexOf('@');
-    
-    if (lastAtSymbol !== -1) {
-      const query = textBeforeCursor.slice(lastAtSymbol + 1);
-      // Only trigger if there's no space between @ and cursor
-      if (!query.includes(' ')) {
-        setMentionSearch(query);
-        return;
-      }
-    }
-    
-    setMentionSearch('');
-    setShowMentions(false);
-  };
-
-  const insertMention = (user: { username: string | null, name: string }) => {
-    const cursorPosition = (document.activeElement as HTMLTextAreaElement)?.selectionStart || 0;
-    const textBeforeCursor = newComment.slice(0, cursorPosition);
-    const textAfterCursor = newComment.slice(cursorPosition);
-    const lastAtSymbol = textBeforeCursor.lastIndexOf('@');
-    
-    const username = user.username || user.name.replace(/\s+/g, '_').toLowerCase();
-    const newText = textBeforeCursor.slice(0, lastAtSymbol) + `@${username} ` + textAfterCursor;
-    
-    setNewComment(newText);
-    setMentionSearch('');
-    setShowMentions(false);
-    // Focus back to textarea would be nice but requires a ref
-  };
-
-  const handleAddComment = async () => {
-    if (!newComment.trim() || !user || !showCommentsModal) return;
-    const { data, error } = await supabase
-      .from('help_request_comments')
-      .insert({
-        request_id: showCommentsModal.id,
-        author_id: user.id,
-        content: newComment.trim(),
-        parent_id: replyTo
-      })
-      .select(`
-        id, request_id, author_id, content, created_at, parent_id,
-        author:profiles!help_request_comments_author_id_fkey(name, avatar_url, role, username)
-      `)
-      .single();
-    
-    if (data && !error) {
-      setComments(prev => [...prev, data as any]);
-      setNewComment('');
-      setReplyTo(null);
-      
-      // Notify author of the request if it's not a reply and not the author themselves
-      if (!replyTo && showCommentsModal.author_id && showCommentsModal.author_id !== user.id) {
-        await supabase.from('user_notifications').insert({
-          user_id: showCommentsModal.author_id,
-          type: 'help_response',
-          title: t('yardym.new_comment_notification'),
-          body: `${t('yardym.new_comment_notification')}: "${showCommentsModal.title}"`,
-          link: `/yardym/${showCommentsModal.id}`
-        });
-      }
-
-      // If it's a reply, notify the parent comment author
-      if (replyTo) {
-        const parentComment = comments.find(c => c.id === replyTo);
-        if (parentComment && parentComment.author_id !== user.id) {
-          await supabase.from('user_notifications').insert({
-            user_id: parentComment.author_id,
-            type: 'system',
-            title: t('yardym.reply_notification_title'),
-            body: t('yardym.reply_notification_body', { title: showCommentsModal.title }),
-            link: `/yardym/${showCommentsModal.id}`
-          });
-        }
-      }
-    }
-  };
 
   const getTypeIcon = (type: string) => {
     switch (type) {
@@ -330,20 +160,29 @@ function MicroYardym() {
     const safePaymentUrl = getSafePaymentUrl(request.cloudtips_url);
     return (
       <div className={`rounded-xl p-4 border ${isUrgent ? 'bg-rose-50 border-rose-200' : 'bg-white border-gray-100 shadow-sm'}`}>
-        <div className="flex items-start justify-between mb-2">
+        <div className="flex items-start justify-between mb-2 gap-2">
           {isUrgent ? (
-            <span className="bg-rose-500 text-white text-xs font-bold px-2 py-1 rounded flex items-center gap-1">
-              <AlertCircle className="w-3 h-3" />{request.title}
-            </span>
+            <button
+              type="button"
+              onClick={() => navigate(`/yardym/${request.id}`)}
+              className="bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold px-2.5 py-1 rounded flex items-center gap-1 text-left transition-colors"
+            >
+              <AlertCircle className="w-3 h-3 flex-shrink-0" />
+              <span>{request.title}</span>
+            </button>
           ) : (
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-emerald-100 rounded-lg flex items-center justify-center text-emerald-600">
+            <button
+              type="button"
+              onClick={() => navigate(`/yardym/${request.id}`)}
+              className="flex items-center gap-2 text-left hover:text-emerald-700 transition-colors min-w-0"
+            >
+              <div className="w-8 h-8 bg-emerald-100 rounded-lg flex items-center justify-center text-emerald-600 flex-shrink-0">
                 {getTypeIcon(request.type)}
               </div>
-              <span className="font-medium text-gray-800">{request.title}</span>
-            </div>
+              <span className="font-medium text-gray-800 hover:underline truncate">{request.title}</span>
+            </button>
           )}
-          <span className="text-xs text-gray-400">{format(new Date(request.created_at), 'dd.MM HH:mm')}</span>
+          <span className="text-xs text-gray-400 flex-shrink-0">{format(new Date(request.created_at), 'dd.MM HH:mm')}</span>
         </div>
 
         <div className="flex items-center gap-1 text-gray-600 mb-1">
@@ -655,296 +494,55 @@ function MicroYardym() {
       </Dialog>
 
       {/* Comments Modal */}
-      {showCommentsModal && (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center modal-overlay" onClick={() => setShowCommentsModal(null)}>
-          <div className="bg-white w-full max-w-md h-[80vh] sm:h-[600px] rounded-t-2xl sm:rounded-2xl flex flex-col animate-slide-up" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between p-4 border-b border-gray-100">
-              <div>
-                <h2 className="text-lg font-bold text-gray-800">{t('yardym.comments_title')}</h2>
-                <p className="text-xs text-gray-500 truncate max-w-[250px]">{showCommentsModal.title}</p>
-              </div>
-              <button onClick={() => setShowCommentsModal(null)} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
-                <X className="w-5 h-5 text-gray-500" />
-              </button>
-            </div>
-            
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
-              {loadingComments ? (
-                <div className="flex justify-center py-8">
-                  <div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-                </div>
-              ) : comments.length === 0 ? (
-                <div className="text-center py-8">
-                  <MessageCircle className="w-12 h-12 text-gray-200 mx-auto mb-3" />
-                  <p className="text-gray-500">{t('yardym.no_comments')}</p>
-                  <p className="text-sm text-gray-400 mt-1">{t('yardym.no_comments_desc')}</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {comments.filter(c => !c.parent_id).map(comment => (
-                    <div key={comment.id} className="space-y-3">
-                      <div className={`flex gap-3 ${comment.author_id === user?.id ? 'flex-row-reverse' : ''}`}>
-                        <button 
-                          onClick={() => navigate(`/user/${comment.author_id}`)}
-                          className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center flex-shrink-0 overflow-hidden hover:opacity-80 transition-opacity"
-                        >
-                          {comment.author?.avatar_url ? (
-                            <img src={comment.author.avatar_url} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                          ) : (
-                            <span className="text-emerald-700 font-medium text-sm">
-                              {(comment.author?.name || 'U')[0].toUpperCase()}
-                            </span>
-                          )}
-                        </button>
-                        <div className={`max-w-[80%] rounded-2xl px-4 py-2 relative group ${
-                          comment.author_id === user?.id 
-                            ? 'bg-emerald-500 text-white rounded-tr-sm' 
-                            : 'bg-white border border-gray-100 text-gray-800 rounded-tl-sm shadow-sm'
-                        }`}>
-                          <div className="flex items-center justify-between mb-1 gap-4">
-                            <button 
-                              onClick={() => navigate(`/user/${comment.author_id}`)}
-                              className={`text-xs font-bold truncate ${comment.author_id === user?.id ? 'text-emerald-100' : 'text-emerald-600'}`}
-                            >
-                              {comment.author?.name || t('auth.user')}
-                              {comment.author?.username && <span className="ml-1 font-normal opacity-70">@{comment.author.username}</span>}
-                            </button>
-                            <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                              <button 
-                                onClick={() => {
-                                  setReplyTo(comment.id);
-                                  setNewComment(`@${comment.author?.username || comment.author?.name}, `);
-                                }}
-                                className={`text-[10px] font-medium hover:underline ${comment.author_id === user?.id ? 'text-emerald-100' : 'text-emerald-500'}`}
-                              >
-                                {t('yardym.reply')}
-                              </button>
-                              {comment.author_id !== user?.id && (
-                                <button 
-                                  onClick={() => setShowReportModal({ type: 'comment', id: comment.id })}
-                                  className="text-gray-300 hover:text-rose-500 transition-colors">
-                                  <Flag className="w-3 h-3" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                          <p className="text-sm whitespace-pre-wrap break-words">
-                            {comment.content.split(/(@[a-zA-Z0-9_]+)/g).map((part: string, i: number) => 
-                              part.startsWith('@') ? (
-                                <button 
-                                  key={i} 
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    const username = part.slice(1);
-                                    supabase.from('profiles').select('id').eq('username', username).single()
-                                      .then(({ data }) => {
-                                        if (data) navigate(`/user/${data.id}`);
-                                      });
-                                  }}
-                                  className="font-bold text-blue-400 hover:underline"
-                                >
-                                  {part}
-                                </button>
-                              ) : part
-                            )}
-                          </p>
-                          <p className={`text-[10px] mt-1 text-right ${comment.author_id === user?.id ? 'text-emerald-100' : 'text-gray-400'}`}>
-                            {format(new Date(comment.created_at), 'HH:mm')}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Replies */}
-                      {comments.filter(r => r.parent_id === comment.id).map(reply => (
-                        <div key={reply.id} className={`flex gap-3 ml-8 ${reply.author_id === user?.id ? 'flex-row-reverse' : ''}`}>
-                          <button 
-                            onClick={() => navigate(`/user/${reply.author_id}`)}
-                            className="w-6 h-6 rounded-full bg-emerald-50 flex items-center justify-center flex-shrink-0 overflow-hidden hover:opacity-80 transition-opacity"
-                          >
-                            {reply.author?.avatar_url ? (
-                              <img src={reply.author.avatar_url} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                            ) : (
-                              <span className="text-emerald-700 font-medium text-[10px]">
-                                {(reply.author?.name || 'U')[0].toUpperCase()}
-                              </span>
-                            )}
-                          </button>
-                          <div className={`max-w-[80%] rounded-2xl px-3 py-1.5 relative group ${
-                            reply.author_id === user?.id 
-                              ? 'bg-emerald-400 text-white rounded-tr-sm' 
-                              : 'bg-white border border-gray-100 text-gray-800 rounded-tl-sm shadow-sm'
-                          }`}>
-                            {/* Quote original message */}
-                            <div className={`mb-1 pl-2 border-l-2 text-[10px] py-0.5 rounded-r bg-black/5 ${
-                              reply.author_id === user?.id ? 'border-emerald-200 text-emerald-50' : 'border-emerald-400 text-gray-500'
-                            }`}>
-                              <p className="font-bold truncate">{comment.author?.name}</p>
-                              <p className="truncate opacity-80">{comment.content}</p>
-                            </div>
-                            
-                            <div className="flex items-center justify-between mb-0.5 gap-3">
-                              <button 
-                                onClick={() => navigate(`/user/${reply.author_id}`)}
-                                className={`text-[10px] font-bold truncate ${reply.author_id === user?.id ? 'text-emerald-50' : 'text-emerald-600'}`}
-                              >
-                                {reply.author?.name || t('auth.user')}
-                                {reply.author?.username && <span className="ml-1 font-normal opacity-70">@{reply.author.username}</span>}
-                              </button>
-                              {reply.author_id !== user?.id && (
-                                <button 
-                                  onClick={() => setShowReportModal({ type: 'comment', id: reply.id })}
-                                  className="text-gray-300 hover:text-rose-500 transition-colors opacity-0 group-hover:opacity-100">
-                                  <Flag className="w-2.5 h-2.5" />
-                                </button>
-                              )}
-                            </div>
-                            <p className="text-xs whitespace-pre-wrap break-words">
-                              {reply.content.split(/(@[a-zA-Z0-9_]+)/g).map((part: string, i: number) => 
-                                part.startsWith('@') ? (
-                                  <button 
-                                    key={i} 
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      const username = part.slice(1);
-                                      supabase.from('profiles').select('id').eq('username', username).single()
-                                        .then(({ data }) => {
-                                          if (data) navigate(`/user/${data.id}`);
-                                        });
-                                    }}
-                                    className="font-bold text-blue-300 hover:underline"
-                                  >
-                                    {part}
-                                  </button>
-                                ) : part
-                              )}
-                            </p>
-                            <p className={`text-[9px] mt-0.5 text-right ${reply.author_id === user?.id ? 'text-emerald-50' : 'text-gray-400'}`}>
-                              {format(new Date(reply.created_at), 'HH:mm')}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
- 
-            <div className="p-4 bg-white border-t border-gray-100">
-              {user ? (
-                <div className="space-y-2 relative">
-                  {showMentions && mentionSuggestions.length > 0 && (
-                    <div className="absolute bottom-full left-0 w-full bg-white border border-gray-200 rounded-xl shadow-xl mb-2 overflow-hidden z-[120]">
-                      {mentionSuggestions.map((s, idx) => (
-                        <button
-                          key={s.id}
-                          onClick={() => insertMention(s)}
-                          className={`w-full flex items-center gap-3 px-4 py-2.5 hover:bg-emerald-50 transition-colors text-left ${idx === mentionIndex ? 'bg-emerald-50' : ''}`}
-                        >
-                          <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center overflow-hidden flex-shrink-0">
-                            {s.avatar_url ? (
-                              <img src={s.avatar_url} alt="" className="w-full h-full object-cover" />
-                            ) : (
-                              <span className="text-emerald-700 text-xs font-bold">{s.name[0].toUpperCase()}</span>
-                            )}
-                          </div>
-                          <div>
-                            <p className="text-sm font-bold text-gray-800">{s.name}</p>
-                            {s.username && <p className="text-xs text-gray-500">@{s.username}</p>}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {replyTo && (
-                    <div className="flex items-center justify-between bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-100">
-                      <p className="text-xs text-gray-500">
-                        <Trans 
-                          i18nKey="yardym.reply_to" 
-                          values={{ name: comments.find(c => c.id === replyTo)?.author?.name }}
-                          components={[<span className="font-bold text-emerald-600" />]}
-                        />
-                      </p>
-                      <button onClick={() => { setReplyTo(null); setNewComment(''); }} className="text-gray-400 hover:text-rose-500">
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-                  <div className="flex items-end gap-2">
-                    <textarea
-                      value={newComment}
-                      onChange={e => handleCommentChange(e.target.value)}
-                      placeholder={t('yardym.comment_placeholder')}
-                      className="flex-1 max-h-32 min-h-[44px] bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all resize-none"
-                      rows={1}
-                      onKeyDown={e => {
-                        if (showMentions && mentionSuggestions.length > 0) {
-                          if (e.key === 'ArrowDown') {
-                            e.preventDefault();
-                            setMentionIndex(prev => (prev + 1) % mentionSuggestions.length);
-                          } else if (e.key === 'ArrowUp') {
-                            e.preventDefault();
-                            setMentionIndex(prev => (prev - 1 + mentionSuggestions.length) % mentionSuggestions.length);
-                          } else if (e.key === 'Enter' || e.key === 'Tab') {
-                            e.preventDefault();
-                            if (mentionIndex >= 0) {
-                              insertMention(mentionSuggestions[mentionIndex]);
-                            } else {
-                              insertMention(mentionSuggestions[0]);
-                            }
-                          } else if (e.key === 'Escape') {
-                            setShowMentions(false);
-                          }
-                        } else if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault();
-                          handleAddComment();
-                        }
-                      }}
-                    />
-                    <button 
-                      onClick={handleAddComment}
-                      disabled={!newComment.trim()}
-                      className="w-11 h-11 flex items-center justify-center bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0">
-                      <Send className="w-5 h-5 ml-1" />
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-center py-2 text-sm text-gray-500">
-                  {t('yardym.login_to_comment')}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <Dialog open={Boolean(showCommentsModal)} onOpenChange={(open) => !open && setShowCommentsModal(null)}>
+        <DialogContent className="sm:max-w-md h-[80vh] sm:h-[600px] p-0 gap-0 overflow-hidden flex flex-col">
+          <DialogHeader className="px-4 py-3 pr-12 border-b border-gray-100 flex-shrink-0">
+            <DialogTitle>{t('yardym.comments_title')}</DialogTitle>
+            {showCommentsModal && (
+              <DialogDescription className="truncate">{showCommentsModal.title}</DialogDescription>
+            )}
+          </DialogHeader>
+          {showCommentsModal && (
+            <CommentsThread
+              table="help_request_comments"
+              foreignKey="request_id"
+              targetId={showCommentsModal.id}
+              targetTitle={showCommentsModal.title}
+              targetAuthorId={showCommentsModal.author_id}
+              notificationLink={`/yardym/${showCommentsModal.id}`}
+              notificationType="help_response"
+              i18nPrefix="yardym"
+              scrollContainerClassName="flex-1 overflow-y-auto"
+              onReportComment={(commentId) => setShowReportModal({ type: 'comment', id: commentId })}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Report Modal */}
-      {showReportModal && (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center modal-overlay" onClick={() => setShowReportModal(null)}>
-          <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 animate-slide-up" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-gray-800">{t('yardym.report_title')}</h2>
-              <button onClick={() => setShowReportModal(null)} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
-                <X className="w-5 h-5 text-gray-500" />
-              </button>
-            </div>
-            <p className="text-sm text-gray-600 mb-4">{t('yardym.report_desc')}</p>
-            <textarea
-              value={reportReason}
-              onChange={e => setReportReason(e.target.value)}
-              placeholder={t('yardym.report_placeholder')}
-              className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-rose-500 focus:border-transparent mb-4 resize-none h-32"
-            />
-            <button
-              onClick={handleReport}
-              disabled={submitting || !reportReason.trim()}
-              className="w-full bg-rose-500 text-white font-semibold py-3 rounded-xl hover:bg-rose-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-              {submitting ? t('yardym.report_sending') : t('yardym.report_send')}
-            </button>
-          </div>
-        </div>
-      )}
+      <Dialog open={Boolean(showReportModal)} onOpenChange={(open) => !open && setShowReportModal(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('yardym.report_title')}</DialogTitle>
+            <DialogDescription>{t('yardym.report_desc')}</DialogDescription>
+          </DialogHeader>
+          <Textarea
+            value={reportReason}
+            onChange={e => setReportReason(e.target.value)}
+            placeholder={t('yardym.report_placeholder')}
+            rows={4}
+            className="resize-none"
+          />
+          <Button
+            variant="destructive"
+            onClick={handleReport}
+            disabled={submitting || !reportReason.trim()}
+            className="w-full"
+          >
+            {submitting ? t('yardym.report_sending') : t('yardym.report_send')}
+          </Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -133,3 +133,43 @@ export function useMeetingDetail(id: string | undefined) {
     refresh: () => mutate(`meeting_${id}`)
   }
 }
+
+export type AttendeePreview = {
+  id: string
+  name: string
+  avatar_url: string | null
+}
+
+export function useMeetingAttendeePreview(meetingId?: string) {
+  const { data: attendees = [] } = useSWR<AttendeePreview[]>(
+    meetingId ? `meeting_attendees_preview_${meetingId}` : null,
+    async () => {
+      const { data, error } = await supabase
+        .from('meeting_attendees')
+        .select('user_id, profiles(id, name, avatar_url)')
+        .eq('meeting_id', meetingId!)
+        .limit(3)
+
+      if (error || !data) return []
+
+      return data
+        .map((row) => {
+          const raw = (row as { user_id?: string; profiles?: unknown }).profiles
+          const profileObj = Array.isArray(raw) ? raw[0] : raw
+          if (!profileObj || typeof profileObj !== 'object') return null
+          const p = profileObj as Record<string, unknown>
+          const id = typeof p.id === 'string' ? p.id : String((row as { user_id?: string }).user_id ?? '')
+          if (!id) return null
+          return {
+            id,
+            name: typeof p.name === 'string' && p.name.trim() ? p.name : 'U',
+            avatar_url: typeof p.avatar_url === 'string' ? p.avatar_url : null,
+          }
+        })
+        .filter((item): item is AttendeePreview => item !== null)
+    },
+    { revalidateOnFocus: false }
+  )
+
+  return attendees
+}

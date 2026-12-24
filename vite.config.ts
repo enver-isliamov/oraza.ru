@@ -48,6 +48,47 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (
+            id.includes('/node_modules/react/') ||
+            id.includes('/node_modules/react-dom/') ||
+            id.includes('/node_modules/react-router-dom/') ||
+            id.includes('/node_modules/react-router/') ||
+            id.includes('/node_modules/scheduler/')
+          ) {
+            return 'vendor-react'
+          }
+          if (id.includes('/node_modules/@supabase/')) {
+            return 'vendor-supabase'
+          }
+          if (id.includes('/node_modules/motion/') || id.includes('/node_modules/framer-motion/')) {
+            return 'vendor-motion'
+          }
+          if (
+            id.includes('/node_modules/i18next/') ||
+            id.includes('/node_modules/react-i18next/') ||
+            id.includes('/node_modules/i18next-browser-languagedetector/')
+          ) {
+            return 'vendor-i18n'
+          }
+          if (
+            id.includes('/node_modules/@base-ui/') ||
+            id.includes('/node_modules/lucide-react/') ||
+            id.includes('/node_modules/sonner/') ||
+            id.includes('/node_modules/date-fns/') ||
+            id.includes('/node_modules/swr/')
+          ) {
+            return 'vendor-ui'
+          }
+          return undefined
+        },
+      },
+    },
+  },
   server: {
     port: 3000,
     host: '0.0.0.0',

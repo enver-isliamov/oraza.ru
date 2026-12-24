@@ -139,6 +139,8 @@ const resources = {
         "in_development": "В разработке",
         "push_notifications": "Push-уведомления",
         "email_notifications": "Email-рассылка",
+        "manage_notifications_desc": "Настройка Push-уведомлений и привязка Telegram-бота доступны на отдельной странице уведомлений.",
+        "open_notifications": "Перейти к уведомлениям",
         "current_session": "Текущая сессия",
         "change_password": "Изменить пароль",
         "error_unlink": "Ошибка при отвязке Telegram",
@@ -532,7 +534,11 @@ const resources = {
         "moderation_edit_success": "Изменения отправлены на модерацию",
         "urgent_label": "🔴 Срочно",
         "normal_label": "Обычно",
-        "new_comment_notification": "Новый комментарий к вашему обращению"
+        "new_comment_notification": "Новый комментарий к вашему обращению",
+        "back_to_list": "К списку обращений",
+        "not_found": "Обращение не найдено",
+        "share": "Поделиться",
+        "link_copied": "Ссылка на обращение скопирована"
       },
       "admin": {
         "stats": "Статистика",
@@ -599,6 +605,11 @@ const resources = {
         "save": "Сохранить",
         "edit": "Редактировать",
         "add": "Добавить"
+      },
+      "not_found": {
+        "title": "Страница не найдена",
+        "desc": "Похоже, эта ссылка устарела или адрес введён с ошибкой.",
+        "go_home": "На главную"
       }
     }
   },
@@ -738,6 +749,8 @@ const resources = {
         "in_development": "İşlenmekte",
         "push_notifications": "Push-bildirişler",
         "email_notifications": "Email-yollamalar",
+        "manage_notifications_desc": "Push-bildirişlerni sazlav ve Telegram-botnı bağlav ayrı bildirişler saifesinde yerleşe.",
+        "open_notifications": "Bildirişlerge keçmek",
         "current_session": "Şimdiki sessiya",
         "change_password": "Parolni deñiştirmek",
         "error_unlink": "Telegram-nı ayırğanda hata oldı",
@@ -1124,7 +1137,11 @@ const resources = {
         "moderation_edit_success": "Deñişiklikler moderatsiyağa yollanıldı",
         "urgent_label": "Acele",
         "normal_label": "Adiy",
-        "new_comment_notification": "Muracaatıñızğa yañı tefsir"
+        "new_comment_notification": "Muracaatıñızğa yañı tefsir",
+        "back_to_list": "Muracaatlar cedveline",
+        "not_found": "Muracaat tapılmadı",
+        "share": "Paylaşmaq",
+        "link_copied": "Muracaat bağlantısı kopiyalandı"
       },
       "admin": {
         "stats": "Statistika",
@@ -1191,6 +1208,11 @@ const resources = {
         "save": "Saqlamaq",
         "edit": "Deñiştirmek",
         "add": "Qoşmaq"
+      },
+      "not_found": {
+        "title": "Saife tapılmadı",
+        "desc": "Bu bağlantı eskirgen ya da adres hata ile yazılğan ola bilir.",
+        "go_home": "Baş saifege"
       }
     }
   }

@@ -333,7 +333,7 @@ export default function Admin() {
         {/* STATS */}
         {!loading && tab === 'stats' && (
           <div>
-            <div className="grid grid-cols-2 gap-3 mb-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
               {statCards.map(({ key, label, color, bg }) => (
                 <div key={key} className={`${bg} rounded-xl p-4 border border-white`}>
                   <div className={`text-3xl font-bold ${color}`}>{stats[key] ?? '—'}</div>
@@ -374,31 +374,33 @@ export default function Admin() {
               <div className="text-center py-4 text-gray-500">{t('admin.loading')}</div>
             ) : (
               <>
-                {usersData.data?.map(u => (
-                  <div key={u.id} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center font-semibold text-purple-600">
-                          {u.name?.[0]?.toUpperCase() ?? '?'}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {usersData.data?.map(u => (
+                    <div key={u.id} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center font-semibold text-purple-600 flex-shrink-0">
+                            {u.name?.[0]?.toUpperCase() ?? '?'}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-gray-800 truncate">{u.name || t('admin.no_name')}</p>
+                            <p className="text-xs text-gray-400 truncate">{u.provider} · {new Date(u.created_at).toLocaleDateString('ru-RU')}</p>
+                          </div>
                         </div>
-                        <div>
-                          <p className="font-semibold text-gray-800">{u.name || t('admin.no_name')}</p>
-                          <p className="text-xs text-gray-400">{u.provider} · {new Date(u.created_at).toLocaleDateString('ru-RU')}</p>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <span className={`text-xs px-2 py-0.5 rounded-full ${
+                            u.role === 'admin' ? 'bg-purple-100 text-purple-700'
+                              : u.role === 'moderator' ? 'bg-blue-100 text-blue-700'
+                              : 'bg-gray-100 text-gray-600'
+                          }`}>{u.role === 'admin' ? t('admin.role_admin') : u.role === 'moderator' ? t('admin.role_moderator') : t('admin.role_user')}</span>
+                          <button onClick={() => setEditUser(u as UserRow)} className="p-1.5 hover:bg-gray-100 rounded-lg">
+                            <Edit className="w-4 h-4 text-gray-400" />
+                          </button>
                         </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className={`text-xs px-2 py-0.5 rounded-full ${
-                          u.role === 'admin' ? 'bg-purple-100 text-purple-700'
-                            : u.role === 'moderator' ? 'bg-blue-100 text-blue-700'
-                            : 'bg-gray-100 text-gray-600'
-                        }`}>{u.role === 'admin' ? t('admin.role_admin') : u.role === 'moderator' ? t('admin.role_moderator') : t('admin.role_user')}</span>
-                        <button onClick={() => setEditUser(u as UserRow)} className="p-1.5 hover:bg-gray-100 rounded-lg">
-                          <Edit className="w-4 h-4 text-gray-400" />
-                        </button>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
                 
                 {/* Pagination Controls */}
                 {usersData.count && usersData.count > usersLimit && (
@@ -565,7 +567,7 @@ export default function Admin() {
               className="flex items-center gap-2 bg-emerald-500 text-white px-4 py-2.5 rounded-xl text-sm font-medium mb-4 hover:bg-emerald-600">
               <Plus className="w-4 h-4" />{t('admin.add_event')}
             </button>
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {events.map(e => (
                 <div key={e.id} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
                   <div className="flex items-start justify-between">
@@ -596,7 +598,7 @@ export default function Admin() {
 
         {/* HELP */}
         {!loading && tab === 'help' && (
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {helpReqs.map(r => (
               <div key={r.id} className={`rounded-xl p-4 shadow-sm border ${r.urgency === 'urgent' ? 'bg-rose-50 border-rose-200' : 'bg-white border-gray-100'}`}>
                 <div className="flex items-start justify-between mb-1">
@@ -622,7 +624,7 @@ export default function Admin() {
 
         {/* MEETINGS */}
         {!loading && tab === 'meetings' && (
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {meetingList.map(m => (
               <div key={m.id} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 cursor-pointer hover:border-emerald-200"
                 onClick={() => navigate(`/meetings/${m.id}`)}>

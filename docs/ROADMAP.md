@@ -47,8 +47,8 @@
 |---|---|---|---|---|
 | `PUB-04` | `L` | `done` | — | Круглогодичный движок расписания намазов (автономный расчёт без внешних зависимостей с калибровкой ДУМ Крыма, 12 городов Крыма + геолокация, все 5 намазов и обратный отсчёт на главной, направление Киблы, дата по Хиджре) ([спека](specs/004-prayer-engine.md)) |
 | `PUB-05` | `M` | `done` | предварительная внутренняя подготовка | Стабилизация PWA, Service Worker (`injectManifest`), Web Push и Telegram-уведомлений (ограничение `UNIQUE(user_id)` в `telegram_users`, обновление `Notifications.tsx` и `Profile.tsx`, очистка дублирующих SW/манифестов) ([спека](specs/005-pwa-push-telegram.md)) |
-| `PUB-06` | `M` | `proposed` | — | Исправление навигации и UX: корректный маршрут `/yardym/:id`, страница 404, гостевой UI в `PrayerTimes.tsx`, реальные аватары на главной, актуальная ссылка на Telegram-канал, общий компонент комментариев, `React.lazy` |
-| `PUB-07` | `M` | `proposed` | — | Единая UI-система: согласование версий Tailwind CSS и компонентов UI, перенос `shadcn` из production-зависимостей, перевод модальных окон `Profile` и `EthnoCalendar` на `Dialog`, адаптивность для десктопа и админ-панели |
+| `PUB-06` | `M` | `done` | — | Исправление навигации и UX: корректный маршрут `/yardym/:id`, страница 404, гостевой UI в `PrayerTimes.tsx`, реальные аватары на главной, актуальная ссылка на Telegram-канал, общий компонент комментариев, `React.lazy` ([спека](specs/006-ux-nav-and-code-splitting.md)) |
+| `PUB-07` | `M` | `done` | — | Единая UI-система: согласование версий Tailwind CSS и компонентов UI, удаление `shadcn` и `tw-animate-css` из зависимостей, перевод модальных окон `Profile`, `EthnoCalendar`, `MicroYardym` и `MeetingDetail` на `Dialog`, адаптивность для десктопа и админ-панели ([спека](specs/007-ui-system-and-responsive.md)) |
 | `PUB-08` | `S` | `done` | — | Аналитика и базовое SEO: настройка целей в Яндекс.Метрике, Вебвизор с маскированием, обновление favicon, снятие `user-scalable=no`, базовые Open Graph-теги, `robots.txt` и `sitemap.xml` для `https://oraza.ru` ([спека](specs/008-analytics-and-seo.md)) |
 
 ## Волна 3 — Подготовка к Рамазану 2027
