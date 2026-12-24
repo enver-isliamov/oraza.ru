@@ -24,6 +24,7 @@ export type AnalyticsGoal =
   | 'support_diaspora_click'
   | 'support_report_opened'
   | 'patron_badge_toggled'
+  | 'language_changed'
 
 type MetrikaFn = (...args: unknown[]) => void
 

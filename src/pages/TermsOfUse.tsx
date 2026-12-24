@@ -1,13 +1,29 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { ChevronLeft, FileText, Mail, Shield } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { LEGAL_CONTACT_EMAIL, LegalLang, TERMS_CONTENT } from '../data/legalContent'
+import { LEGAL_CONTACT_EMAIL, LegalDocument, TERMS_CONTENT } from '../data/legalContent'
+import { getCrhScript, toCrhScript } from '../lib/crhTranslit'
+
+function localizeLegalDoc(doc: LegalDocument, script: 'latn' | 'cyrl'): LegalDocument {
+  if (script === 'latn') return doc
+  return {
+    title: toCrhScript(doc.title, 'cyrl'),
+    subtitle: toCrhScript(doc.subtitle, 'cyrl'),
+    updatedDate: toCrhScript(doc.updatedDate, 'cyrl'),
+    intro: toCrhScript(doc.intro, 'cyrl'),
+    sections: doc.sections.map((section) => ({
+      heading: toCrhScript(section.heading, 'cyrl'),
+      paragraphs: section.paragraphs.map((p) => toCrhScript(p, 'cyrl')),
+      ...(section.bullets ? { bullets: section.bullets.map((b) => toCrhScript(b, 'cyrl')) } : {}),
+    })),
+  }
+}
 
 export default function TermsOfUse() {
   const navigate = useNavigate()
   const { t, i18n } = useTranslation()
-  const lang: LegalLang = i18n.language === 'crh' ? 'crh' : 'ru'
-  const doc = TERMS_CONTENT[lang]
+  const script = getCrhScript(i18n.language)
+  const doc = script ? localizeLegalDoc(TERMS_CONTENT.crh, script) : TERMS_CONTENT.ru
 
   const handleBack = () => {
     if (window.history.length > 1) navigate(-1)

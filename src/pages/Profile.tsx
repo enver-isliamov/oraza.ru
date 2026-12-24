@@ -8,6 +8,8 @@ import { useTranslation } from 'react-i18next';
 import { Skeleton } from '../components/ui/Skeleton';
 import { toast } from 'sonner';
 import { reachGoal } from '../lib/analytics';
+import { AppLanguage, normalizeAppLanguage } from '../lib/crhTranslit';
+import { formatLocalizedNumber, formatShortDate } from '../lib/dateLocales';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../components/ui/dialog';
 import { Button } from '../components/ui/button';
 
@@ -30,7 +32,7 @@ function Profile() {
   const [showNotifSettings, setShowNotifSettings] = useState(false);
   const [showSecurity, setShowSecurity] = useState(false);
   const { t, i18n } = useTranslation();
-  const language = i18n.language as 'ru' | 'crh';
+  const language = normalizeAppLanguage(i18n.language);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -124,8 +126,9 @@ function Profile() {
     }
   };
 
-  const setLanguageState = async (lang: 'ru' | 'crh') => {
+  const setLanguageState = async (lang: AppLanguage) => {
     i18n.changeLanguage(lang);
+    reachGoal('language_changed', { lang, source: 'profile' });
     if (user) {
       try {
         await supabase
@@ -468,7 +471,7 @@ function Profile() {
             </div>
             <div className="flex items-center justify-between text-sm">
               <span className="text-gray-500">{t('profile.member_since')}</span>
-              {loading || !profile ? <Skeleton className="h-4 w-24" /> : <span className="text-gray-700">{new Date(profile.created_at).toLocaleDateString(i18n.language === 'crh' ? 'tr-TR' : 'ru-RU')}</span>}
+              {loading || !profile ? <Skeleton className="h-4 w-24" /> : <span className="text-gray-700">{formatShortDate(profile.created_at, i18n.language)}</span>}
             </div>
           </div>
         </div>
@@ -535,7 +538,7 @@ function Profile() {
                 {patronMembership.tier_rub && (
                   <p className="text-xs font-medium text-amber-900 mt-1">
                     {t('profile.patron_tier_label', {
-                      amount: new Intl.NumberFormat(i18n.language === 'crh' ? 'tr-TR' : 'ru-RU').format(patronMembership.tier_rub),
+                      amount: formatLocalizedNumber(patronMembership.tier_rub, i18n.language),
                     })}
                   </p>
                 )}
@@ -663,10 +666,14 @@ function Profile() {
             <span className="font-medium text-gray-800">{t('profile.language_label')}</span>
           </div>
           <div className="p-2">
-            {([['ru', 'Русский'], ['crh', 'Къырымтатар тили']] as const).map(([lang, label]) => (
+            {([
+              ['ru', t('profile.lang_ru')],
+              ['crh-Cyrl', t('profile.lang_crh_cyrl')],
+              ['crh-Latn', t('profile.lang_crh_latn')],
+            ] as const).map(([lang, label]) => (
               <button key={lang} onClick={() => setLanguageState(lang)}
                 className={`w-full flex items-center justify-between px-4 py-3 rounded-lg ${
-                  language === lang ? 'bg-emerald-50 text-emerald-700' : 'hover:bg-gray-50'
+                  language === lang ? 'bg-emerald-50 text-emerald-700 font-medium' : 'hover:bg-gray-50'
                 }`}>
                 <span>{label}</span>
                 {language === lang && <div className="w-2 h-2 bg-emerald-500 rounded-full" />}

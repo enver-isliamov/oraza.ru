@@ -14,8 +14,8 @@ import {
   Sunset,
 } from 'lucide-react'
 import { format, addDays, subDays } from 'date-fns'
-import { ru } from 'date-fns/locale'
-const crh = ru // date-fns doesn't have crh locale, using ru as fallback
+import { getDateFnsLocale } from '../lib/dateLocales'
+import { pickLocalizedText } from '../lib/crhTranslit'
 import {
   usePrayerTimesForDate,
   usePrayerCompletions,
@@ -43,8 +43,7 @@ type ActiveTab = 'schedule' | 'qibla'
 function PrayerTimes() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
-  const isCrh = i18n.language === 'crh'
-  const currentLocale = isCrh ? crh : ru
+  const currentLocale = getDateFnsLocale(i18n.language)
 
   const { user } = useAuth()
   const { featureToggles } = useFeatureToggles()
@@ -61,7 +60,7 @@ function PrayerTimes() {
 
   const selectedDateStr = format(selectedDate, 'yyyy-MM-dd')
   const isToday = selectedDateStr === todayDateStr
-  const cityDisplayName = isCrh ? city.nameCrh : city.nameRu
+  const cityDisplayName = pickLocalizedText(city.nameRu, city.nameCrh, i18n.language)
 
   const hijri = useMemo(
     () => getHijriDate(selectedDate, city.timeZone),
@@ -214,7 +213,7 @@ function PrayerTimes() {
                   )}
                 </div>
                 <div className="text-[11px] text-emerald-700 font-medium mt-0.5">
-                  {isCrh ? hijri.formattedCrh : hijri.formattedRu}
+                  {pickLocalizedText(hijri.formattedRu, hijri.formattedCrh, i18n.language)}
                 </div>
               </div>
               <button

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Compass, MapPin, Navigation } from 'lucide-react'
 import { ResolvedCity } from '../data/cities'
 import { getCardinalDirectionKey, getQiblaDirection } from '../lib/prayerEngine'
+import { pickLocalizedText } from '../lib/crhTranslit'
 import { Button } from './ui/button'
 
 interface QiblaCompassProps {
@@ -34,12 +35,11 @@ function needsOrientationPermission(): boolean {
 
 export default function QiblaCompass({ city, onOpenCityPicker }: QiblaCompassProps) {
   const { t, i18n } = useTranslation()
-  const isCrh = i18n.language === 'crh'
 
   const qiblaDeg = getQiblaDirection(city.lat, city.lng)
   const roundedDeg = Math.round(qiblaDeg)
   const cardinalKey = getCardinalDirectionKey(qiblaDeg)
-  const cityDisplayName = isCrh ? city.nameCrh : city.nameRu
+  const cityDisplayName = pickLocalizedText(city.nameRu, city.nameCrh, i18n.language)
 
   const [mode, setMode] = useState<CompassMode>(() =>
     needsOrientationPermission() ? 'needs_permission' : 'static'

@@ -14,8 +14,8 @@ import {
   getNextPrayerInfo,
 } from '../lib/prayerEngine'
 import { format } from 'date-fns'
-import { ru } from 'date-fns/locale'
-const crh = ru // date-fns doesn't have crh locale, using ru as fallback
+import { getDateFnsLocale } from '../lib/dateLocales'
+import { pickLocalizedText } from '../lib/crhTranslit'
 import PwaInstallPrompt from '../components/PwaInstallPrompt'
 import SectionTabs from '../components/SectionTabs'
 import PrayerCountdown from '../components/PrayerCountdown'
@@ -27,7 +27,6 @@ import { useTranslation } from 'react-i18next'
 export default function Home() {
   const navigate = useNavigate()
   const { t, i18n } = useTranslation()
-  const isCrh = i18n.language === 'crh'
   const { user } = useAuth()
   const { featureToggles } = useFeatureToggles()
   const { upcoming } = useEthnoEvents()
@@ -67,9 +66,9 @@ export default function Home() {
     )
   }, [])
 
-  const dateLocale = isCrh ? crh : ru
-  const cityDisplayName = isCrh ? city.nameCrh : city.nameRu
-  const hijriText = isCrh ? hijri.formattedCrh : hijri.formattedRu
+  const dateLocale = getDateFnsLocale(i18n.language)
+  const cityDisplayName = pickLocalizedText(city.nameRu, city.nameCrh, i18n.language)
+  const hijriText = pickLocalizedText(hijri.formattedRu, hijri.formattedCrh, i18n.language)
 
   const handleShare = async () => {
     const shareData = {
@@ -234,8 +233,8 @@ export default function Home() {
                     <div className="text-[10px] text-emerald-600 font-bold uppercase tracking-tighter mt-1">{format(d, 'MMMM', { locale: dateLocale })}</div>
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-bold text-gray-900 leading-snug">{i18n.language === 'crh' ? event.title_crh || event.title : event.title}</p>
-                    <p className="text-xs text-gray-500 mt-1 line-clamp-1">{i18n.language === 'crh' ? event.description_crh || event.description : event.description}</p>
+                    <p className="font-bold text-gray-900 leading-snug">{pickLocalizedText(event.title, event.title_crh, i18n.language)}</p>
+                    <p className="text-xs text-gray-500 mt-1 line-clamp-1">{pickLocalizedText(event.description || '', event.description_crh, i18n.language)}</p>
                   </div>
                   <ChevronRight className="w-5 h-5 text-gray-300 flex-shrink-0" />
                 </div>
@@ -258,7 +257,7 @@ export default function Home() {
             className="w-full bg-white rounded-2xl p-5 shadow-sm border border-gray-100 text-left touch-feedback hover:border-emerald-100 transition-colors">
             <div className="flex items-start justify-between mb-3">
               <div>
-                <h3 className="font-bold text-gray-900 text-lg leading-tight">{i18n.language === 'crh' ? upcomingMeeting.village_crh || upcomingMeeting.village : upcomingMeeting.village}</h3>
+                <h3 className="font-bold text-gray-900 text-lg leading-tight">{pickLocalizedText(upcomingMeeting.village, upcomingMeeting.village_crh, i18n.language)}</h3>
                 <p className="text-xs text-emerald-600 font-bold mt-1 uppercase tracking-wider">{t('home.organizer')}: {upcomingMeeting.organizer}</p>
               </div>
               <div className="bg-amber-50 text-amber-700 text-[10px] font-bold px-2.5 py-1 rounded-full border border-amber-100 uppercase tracking-wider whitespace-nowrap ml-2">

@@ -23,6 +23,8 @@ import {
 import { toast } from 'sonner';
 import { normalizeProofUrl, normalizeSupportUrl } from '../lib/urlValidation';
 import { reachGoal } from '../lib/analytics';
+import { AppLanguage, normalizeAppLanguage, pickLocalizedText, toCrhScript } from '../lib/crhTranslit';
+import { formatLocalizedNumber } from '../lib/dateLocales';
 import { useAuth } from '../hooks/useAuth';
 import {
   useSupportConfig,
@@ -47,7 +49,7 @@ function getSafeTelegramChannelUrl(raw?: string): string | null {
 const TELEGRAM_CHANNEL_URL = getSafeTelegramChannelUrl(import.meta.env.VITE_TELEGRAM_CHANNEL_URL);
 
 function formatRub(amount: number, lang: string): string {
-  return new Intl.NumberFormat(lang === 'crh' ? 'tr-TR' : 'ru-RU').format(Math.max(0, Math.round(amount)));
+  return formatLocalizedNumber(Math.max(0, Math.round(amount)), lang);
 }
 
 const RU_TO_CRH_MONTHS: Array<[RegExp, string]> = [
@@ -65,20 +67,24 @@ const RU_TO_CRH_MONTHS: Array<[RegExp, string]> = [
   [/декабрь|декабря/gi, 'Dekabr'],
 ];
 
-function localizeMonthLabel(label: string, lang: 'ru' | 'crh'): string {
-  if (lang !== 'crh') return label;
+function localizeMonthLabel(label: string, appLang: AppLanguage): string {
+  if (appLang === 'ru') return label;
+  if (appLang === 'crh-Cyrl') {
+    const withMay = label.replace(/май|мая/gi, 'Майыс');
+    return toCrhScript(withMay, 'cyrl');
+  }
   let result = label;
   for (const [pattern, crhName] of RU_TO_CRH_MONTHS) {
     result = result.replace(pattern, crhName);
   }
-  return result;
+  return toCrhScript(result, 'latn');
 }
 
 function Support() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { user, refreshProfile } = useAuth();
-  const lang = i18n.language === 'crh' ? 'crh' : 'ru';
+  const appLang = normalizeAppLanguage(i18n.language);
 
   const { config, loading: configLoading } = useSupportConfig();
   const { reports, loading: reportsLoading } = useSupportReports(false);
@@ -242,7 +248,7 @@ function Support() {
                 <p className="text-xs text-amber-800 mt-0.5">{t('support.patron_active_desc')}</p>
                 {patronMembership.tier_rub && (
                   <p className="text-xs font-medium text-amber-900 mt-1">
-                    {t('profile.patron_tier_label', { amount: formatRub(patronMembership.tier_rub, lang) })}
+                    {t('profile.patron_tier_label', { amount: formatRub(patronMembership.tier_rub, appLang) })}
                   </p>
                 )}
               </div>
@@ -284,7 +290,7 @@ function Support() {
           <div className="flex items-center justify-between gap-2 mb-3">
             <div>
               <h3 className="font-semibold text-gray-900">{t('support.goal_title')}</h3>
-              <p className="text-xs text-gray-500">{localizeMonthLabel(config.currentMonthLabel, lang)}</p>
+              <p className="text-xs text-gray-500">{localizeMonthLabel(config.currentMonthLabel, appLang)}</p>
             </div>
             {patronsCount > 0 && (
               <span className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100">
@@ -304,10 +310,10 @@ function Support() {
               <div className="flex items-baseline justify-between gap-2 mb-2">
                 <div className="flex items-baseline gap-1.5 flex-wrap">
                   <span className="text-2xl font-bold text-gray-900">
-                    {formatRub(config.currentMonthRub, lang)} ₽
+                    {formatRub(config.currentMonthRub, appLang)} ₽
                   </span>
                   <span className="text-sm text-gray-500">
-                    {t('support.goal_of', { goal: formatRub(config.monthlyGoalRub, lang) })}
+                    {t('support.goal_of', { goal: formatRub(config.monthlyGoalRub, appLang) })}
                   </span>
                 </div>
                 <span className="text-xs font-semibold text-emerald-700">
@@ -329,7 +335,7 @@ function Support() {
             </h4>
             <ul className="space-y-2">
               {config.budgetItems.map((item) => {
-                const localizedTitle = lang === 'crh' && item.title_crh ? item.title_crh : item.title;
+                const localizedTitle = pickLocalizedText(item.title, item.title_crh, appLang);
                 return (
                   <li
                     key={item.id}
@@ -337,7 +343,7 @@ function Support() {
                   >
                     <span className="text-gray-700">{localizedTitle}</span>
                     <span className="font-semibold text-gray-900 whitespace-nowrap">
-                      {formatRub(item.amountRub, lang)} ₽
+                      {formatRub(item.amountRub, appLang)} ₽
                     </span>
                   </li>
                 );
@@ -402,7 +408,7 @@ function Support() {
                         {t('support.popular_badge')}
                       </span>
                     )}
-                    <span className="text-sm">{formatRub(amount, lang)} ₽</span>
+                    <span className="text-sm">{formatRub(amount, appLang)} ₽</span>
                     {mode === 'monthly' && (
                       <span className="block text-[10px] text-gray-500 font-normal">
                         {t('support.per_month_short')}
@@ -438,7 +444,7 @@ function Support() {
           <p className="text-xs text-gray-500">
             {selectedAmount === 'custom'
               ? t('support.amount_custom_hint')
-              : t('support.amount_hint', { amount: formatRub(selectedAmount, lang) })}
+              : t('support.amount_hint', { amount: formatRub(selectedAmount, appLang) })}
           </p>
 
           <div className="flex gap-2">
@@ -525,9 +531,8 @@ function Support() {
             <div className="space-y-3">
               {reports.map((report) => {
                 const isExpanded = expandedReportId === report.id;
-                const title = lang === 'crh' && report.title_crh ? report.title_crh : report.title;
-                const summary =
-                  lang === 'crh' && report.summary_crh ? report.summary_crh : report.summary;
+                const title = pickLocalizedText(report.title, report.title_crh, appLang);
+                const summary = pickLocalizedText(report.summary, report.summary_crh, appLang);
                 const safeProofUrl = normalizeProofUrl(report.proof_url);
 
                 return (
@@ -546,13 +551,13 @@ function Support() {
                           <span>
                             {t('support.report_collected')}:{' '}
                             <strong className="text-gray-800">
-                              {formatRub(report.collected_rub, lang)} ₽
+                              {formatRub(report.collected_rub, appLang)} ₽
                             </strong>
                           </span>
                           <span>
                             {t('support.report_spent')}:{' '}
                             <strong className="text-gray-800">
-                              {formatRub(report.spent_rub, lang)} ₽
+                              {formatRub(report.spent_rub, appLang)} ₽
                             </strong>
                           </span>
                         </div>
@@ -588,10 +593,10 @@ function Support() {
                                   className="flex items-center justify-between gap-2 text-xs"
                                 >
                                   <span className="text-gray-700">
-                                    {lang === 'crh' && entry.label_crh ? entry.label_crh : entry.label}
+                                    {pickLocalizedText(entry.label, entry.label_crh, appLang)}
                                   </span>
                                   <span className="font-semibold text-gray-900 whitespace-nowrap">
-                                    {formatRub(entry.amountRub, lang)} ₽
+                                    {formatRub(entry.amountRub, appLang)} ₽
                                   </span>
                                 </li>
                               ))}

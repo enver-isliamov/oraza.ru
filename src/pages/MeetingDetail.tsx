@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ChevronLeft, MapPin, Calendar, Users, Bell, BellOff, Heart, ExternalLink, Phone, Mail, Check, Edit, Copy, MessageCircle } from 'lucide-react';
 import { format } from 'date-fns';
-import { ru, tr } from 'date-fns/locale';
+import { getDateFnsLocale, formatLocalizedNumber } from '../lib/dateLocales';
+import { pickLocalizedText } from '../lib/crhTranslit';
 import { useMeetingDetail, useMeetings } from '../hooks/useMeetings';
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
@@ -25,7 +26,7 @@ function MeetingDetail() {
   const { meeting, participants, loading } = useMeetingDetail(id);
   const { toggleAttend, toggleSubscribe, updateMeeting, isGoing, isSubscribed } = useMeetings(user?.id);
   
-  const dateLocale = i18n.language === 'crh' ? tr : ru;
+  const dateLocale = getDateFnsLocale(i18n.language);
   const [copied, setCopied] = useState(false);
   const [editingFund, setEditingFund] = useState(false);
   const [fundForm, setFundForm] = useState({ fund_current: 0, fund_cloudtips_url: '', fund_instructions: '' });
@@ -137,7 +138,7 @@ function MeetingDetail() {
         </button>
         <div className="flex items-start justify-between">
           <div>
-            <h1 className="text-xl font-bold text-gray-800">{meeting.village}</h1>
+            <h1 className="text-xl font-bold text-gray-800">{pickLocalizedText(meeting.village, meeting.village_crh, i18n.language)}</h1>
             <p className="text-sm text-gray-500">{t('meetings.organizer')}: {meeting.organizer}</p>
             {days !== null && days > 0 && (
               <div className="mt-2 inline-block bg-emerald-50 text-emerald-700 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-emerald-100">
@@ -260,7 +261,7 @@ function MeetingDetail() {
             {meeting.fund_goal && (
               <>
                 <div className="flex items-center justify-between text-sm mb-2">
-                  <span className="text-gray-500">{t('meetings.fund_collected', { current: meeting.fund_current?.toLocaleString(i18n.language) ?? 0, goal: meeting.fund_goal?.toLocaleString(i18n.language) })}</span>
+                  <span className="text-gray-500">{t('meetings.fund_collected', { current: formatLocalizedNumber(meeting.fund_current ?? 0, i18n.language), goal: formatLocalizedNumber(meeting.fund_goal ?? 0, i18n.language) })}</span>
                   <span className="font-bold text-emerald-600">{progress ?? 0}%</span>
                 </div>
                 <div className="h-3 bg-gray-100 rounded-full overflow-hidden mb-4">

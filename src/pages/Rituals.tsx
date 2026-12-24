@@ -2,14 +2,13 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { BookOpen } from 'lucide-react';
 import { useRituals } from '../hooks/useRituals';
+import { pickLocalizedText } from '../lib/crhTranslit';
 import SectionTabs from '../components/SectionTabs';
 
 function Rituals() {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const { rituals, loading } = useRituals();
-
-  const isCrh = i18n.language === 'crh';
 
   const getIcon = (iconName?: string) => {
     switch (iconName) {
@@ -42,8 +41,8 @@ function Rituals() {
                 className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 text-left touch-feedback hover:border-emerald-200 transition-colors"
               >
                 <div className="mb-3">{getIcon(ritual.icon)}</div>
-                <h3 className="font-semibold text-gray-800">{isCrh && ritual.title_crh ? ritual.title_crh : ritual.title}</h3>
-                <p className="text-sm text-gray-500">{isCrh && ritual.subtitle_crh ? ritual.subtitle_crh : ritual.subtitle}</p>
+                <h3 className="font-semibold text-gray-800">{pickLocalizedText(ritual.title, ritual.title_crh, i18n.language)}</h3>
+                <p className="text-sm text-gray-500">{pickLocalizedText(ritual.subtitle || '', ritual.subtitle_crh, i18n.language)}</p>
               </button>
             ))}
           </div>

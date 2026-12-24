@@ -13,6 +13,7 @@ import { Input } from './ui/input'
 import { Button } from './ui/button'
 import { CRIMEAN_CITIES, ResolvedCity } from '../data/cities'
 import { GeolocationResult } from '../hooks/useSelectedCity'
+import { isCrhLanguage, pickLocalizedText } from '../lib/crhTranslit'
 
 interface CityPickerDialogProps {
   open: boolean
@@ -32,7 +33,7 @@ export default function CityPickerDialog({
   detecting,
 }: CityPickerDialogProps) {
   const { t, i18n } = useTranslation()
-  const isCrh = i18n.language === 'crh'
+  const isCrh = isCrhLanguage(i18n.language)
   const [query, setQuery] = useState('')
 
   const filteredCities = useMemo(() => {
@@ -41,7 +42,8 @@ export default function CityPickerDialog({
     return CRIMEAN_CITIES.filter(
       (city) =>
         city.nameRu.toLowerCase().includes(trimmed) ||
-        city.nameCrh.toLowerCase().includes(trimmed)
+        city.nameCrh.toLowerCase().includes(trimmed) ||
+        pickLocalizedText(city.nameRu, city.nameCrh, 'crh-Cyrl').toLowerCase().includes(trimmed)
     )
   }, [query])
 
@@ -55,7 +57,11 @@ export default function CityPickerDialog({
     const result = await onDetectGeolocation()
     if (result.ok) {
       if (result.snappedCity) {
-        const cityName = isCrh ? result.snappedCity.nameCrh : result.snappedCity.nameRu
+        const cityName = pickLocalizedText(
+          result.snappedCity.nameRu,
+          result.snappedCity.nameCrh,
+          i18n.language
+        )
         toast.success(t('namaz.geo_detected_city', { city: cityName }))
       } else {
         toast.success(t('namaz.geo_detected_coords', { coords: result.coords || 'GPS' }))
@@ -123,7 +129,8 @@ export default function CityPickerDialog({
           ) : (
             filteredCities.map((city) => {
               const isSelected = !selectedCity.isGeolocation && selectedCity.id === city.id
-              const primaryName = isCrh ? city.nameCrh : city.nameRu
+              const crhName = pickLocalizedText(city.nameRu, city.nameCrh, isCrh ? i18n.language : 'crh-Latn')
+              const primaryName = isCrh ? crhName : city.nameRu
               const secondaryName = isCrh ? city.nameRu : city.nameCrh
 
               return (
