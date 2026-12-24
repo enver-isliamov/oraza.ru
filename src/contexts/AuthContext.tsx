@@ -8,6 +8,7 @@ type AuthContextValue = {
   session: Session | null
   user: User | null
   profile: Profile | null
+  profileError: string | null
   loading: boolean
   isAuthenticated: boolean
   signInWithMagicLink: (email: string) => ReturnType<typeof supabase.auth.signInWithOtp>
@@ -23,7 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
 
-  const { data: profile, isLoading: profileLoading } = useSWR(
+  const { data: profile, error: profileSWRerror, isLoading: profileLoading } = useSWR(
     user ? `profile_${user.id}` : null,
     async () => {
       const selectColumns =
@@ -35,7 +36,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq('id', user!.id)
         .maybeSingle()
 
-      if (error) throw error
+      if (error) {
+        console.error('Profile fetch error:', error)
+        const minimal = await supabase
+          .from('profiles')
+          .select('id, name, avatar_url, role, created_at')
+          .eq('id', user!.id)
+          .maybeSingle()
+        if (!minimal.error && minimal.data) {
+          return {
+            ...minimal.data,
+            language: 'ru',
+          } as Profile
+        }
+        throw new Error(error.message || 'Profile fetch failed')
+      }
 
       if (!data) {
         await supabase.rpc('ensure_own_profile')
@@ -44,7 +59,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .select(selectColumns)
           .eq('id', user!.id)
           .maybeSingle()
-        if (retry.error) throw retry.error
+        if (retry.error) {
+          console.error('Profile retry fetch error:', retry.error)
+          throw new Error(retry.error.message || 'Profile fetch failed')
+        }
         data = retry.data
       }
 
@@ -127,12 +145,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshProfile = () => (user ? mutate(`profile_${user.id}`) : undefined)
 
+  const profileError =
+    profileSWRerror instanceof Error
+      ? profileSWRerror.message
+      : profileSWRerror
+        ? String(profileSWRerror)
+        : null
+
   return (
     <AuthContext.Provider
       value={{
         session,
         user,
         profile: profile || null,
+        profileError,
         loading: authLoading || Boolean(user && profileLoading),
         isAuthenticated: Boolean(session),
         signInWithMagicLink,
