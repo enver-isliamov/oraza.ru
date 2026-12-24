@@ -5,6 +5,7 @@ import { format } from 'date-fns'
 import { Flag, MessageCircle, Send, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
+import { toast } from 'sonner'
 
 interface CommentAuthor {
   name: string
@@ -134,7 +135,7 @@ export default function CommentsThread({
             .eq('id', insertedId)
             .maybeSingle()
 
-          if (data && !error) {
+          if (active && data && !error) {
             const normalized = normalizeComment(data as unknown as Record<string, unknown>)
             setComments((prev) =>
               prev.some((c) => c.id === normalized.id) ? prev : [...prev, normalized]
@@ -151,21 +152,23 @@ export default function CommentsThread({
   }, [table, foreignKey, targetId, selectClause])
 
   useEffect(() => {
-    if (!mentionSearch || mentionSearch.length < 2) {
+    const safeQuery = mentionSearch.replace(/[^a-zA-Z0-9_\u0400-\u04FF-]/g, '')
+    if (!safeQuery || safeQuery.length < 2) {
       setMentionSuggestions([])
       setShowMentions(false)
       setMentionIndex(-1)
       return
     }
 
+    let cancelled = false
     const timer = window.setTimeout(async () => {
       const { data } = await supabase
         .from('profiles')
         .select('id, name, username, avatar_url')
-        .or(`username.ilike.%${mentionSearch}%,name.ilike.%${mentionSearch}%`)
+        .or(`username.ilike.%${safeQuery}%,name.ilike.%${safeQuery}%`)
         .limit(5)
 
-      if (data) {
+      if (!cancelled && data) {
         const list = data as MentionCandidate[]
         setMentionSuggestions(list)
         setShowMentions(list.length > 0)
@@ -173,7 +176,10 @@ export default function CommentsThread({
       }
     }, 300)
 
-    return () => window.clearTimeout(timer)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
   }, [mentionSearch])
 
   const handleCommentChange = (val: string) => {
@@ -240,7 +246,9 @@ export default function CommentsThread({
         .select(selectClause)
         .single()
 
-      if (data && !error) {
+      if (error) {
+        toast.error(t('common.error'))
+      } else if (data) {
         const normalized = normalizeComment(data as unknown as Record<string, unknown>)
         setComments((prev) =>
           prev.some((c) => c.id === normalized.id) ? prev : [...prev, normalized]
