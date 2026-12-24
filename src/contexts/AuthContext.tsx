@@ -26,13 +26,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { data: profile, isLoading: profileLoading } = useSWR(
     user ? `profile_${user.id}` : null,
     async () => {
-      const { data, error } = await supabase
+      const selectColumns =
+        'id, name, username, avatar_url, role, provider, language, village, trust_score, badges, created_at'
+
+      let { data, error } = await supabase
         .from('profiles')
-        .select('id, name, username, avatar_url, role, provider, language, village, trust_score, badges, created_at')
+        .select(selectColumns)
         .eq('id', user!.id)
-        .single()
+        .maybeSingle()
+
       if (error) throw error
-      if (data && data.language && data.language !== i18n.language) {
+
+      if (!data) {
+        await supabase.rpc('ensure_own_profile')
+        const retry = await supabase
+          .from('profiles')
+          .select(selectColumns)
+          .eq('id', user!.id)
+          .maybeSingle()
+        if (retry.error) throw retry.error
+        data = retry.data
+      }
+
+      if (!data) {
+        const meta = user!.user_metadata as Record<string, unknown> | undefined
+        const appMeta = user!.app_metadata as Record<string, unknown> | undefined
+        const fallbackName =
+          (typeof meta?.full_name === 'string' && meta.full_name.trim()) ||
+          (typeof meta?.name === 'string' && meta.name.trim()) ||
+          user!.email?.split('@')[0] ||
+          'Пользователь'
+        const fallbackAvatar =
+          (typeof meta?.avatar_url === 'string' && meta.avatar_url) ||
+          (typeof meta?.picture === 'string' && meta.picture) ||
+          null
+        const fallbackProvider =
+          typeof appMeta?.provider === 'string' && appMeta.provider
+            ? appMeta.provider
+            : 'email'
+
+        return {
+          id: user!.id,
+          name: fallbackName,
+          avatar_url: fallbackAvatar,
+          role: 'user',
+          provider: fallbackProvider,
+          language: 'ru',
+          created_at: user!.created_at,
+        } as Profile
+      }
+
+      if (data.language && data.language !== i18n.language) {
         i18n.changeLanguage(data.language)
       }
       return data as Profile

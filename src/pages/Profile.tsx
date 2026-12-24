@@ -21,7 +21,7 @@ const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024;
 
 function Profile() {
   const navigate = useNavigate();
-  const { user, profile, signOut, refreshProfile } = useAuth();
+  const { user, profile, loading: authLoading, signOut, refreshProfile } = useAuth();
   const [showLogout, setShowLogout] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showNotifSettings, setShowNotifSettings] = useState(false);
@@ -245,7 +245,15 @@ function Profile() {
     fetchStats();
   }, [user, profile, t]);
 
-  if (!user || !profile) {
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!user) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center px-4">
@@ -258,6 +266,27 @@ function Profile() {
             className="bg-emerald-500 text-white px-6 py-3 rounded-xl font-medium hover:bg-emerald-600 transition-colors">
             {t('profile.login_button')}
           </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center px-4 space-y-4 max-w-sm">
+          <div className="w-16 h-16 bg-rose-100 rounded-full flex items-center justify-center mx-auto">
+            <User className="w-8 h-8 text-rose-600" />
+          </div>
+          <h2 className="text-xl font-bold text-gray-800">{t('profile.load_error')}</h2>
+          <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
+            <Button onClick={() => refreshProfile()} className="bg-emerald-500 hover:bg-emerald-600 text-white">
+              {t('profile.retry')}
+            </Button>
+            <Button variant="outline" onClick={async () => { await signOut(); navigate('/'); }}>
+              {t('profile.logout')}
+            </Button>
+          </div>
         </div>
       </div>
     );

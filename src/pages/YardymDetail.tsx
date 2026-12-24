@@ -44,10 +44,13 @@ export default function YardymDetail() {
   const { data: request, isLoading } = useSWR<HelpRequestRow | null>(
     id ? `yardym_detail_${id}` : null,
     async () => {
+      if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+        return null
+      }
       const { data, error } = await supabase
         .from('help_requests_with_count')
         .select('*')
-        .eq('id', id!)
+        .eq('id', id)
         .maybeSingle()
       if (error) throw error
       return (data as HelpRequestRow | null) ?? null

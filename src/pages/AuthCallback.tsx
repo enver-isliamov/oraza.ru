@@ -10,24 +10,32 @@ function AuthCallback() {
     let completed = false
     let timeoutId: number | undefined
 
-    const finish = (path: '/profile' | '/login') => {
+    const finish = (path: string) => {
       if (completed) return
       completed = true
       if (timeoutId !== undefined) window.clearTimeout(timeoutId)
       navigate(path, { replace: true })
     }
 
+    const fail = (message: string) => {
+      toast.error(message)
+      finish(`/login?auth_error=${encodeURIComponent(message)}`)
+    }
+
     const searchParams = new URLSearchParams(window.location.search)
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
 
-    const authError = searchParams.get('error') || hashParams.get('error')
+    const authError =
+      searchParams.get('error') ||
+      hashParams.get('error') ||
+      searchParams.get('error_code') ||
+      hashParams.get('error_code')
     if (authError) {
       const errorDesc =
         searchParams.get('error_description') ||
         hashParams.get('error_description') ||
         'Ошибка авторизации'
-      toast.error(errorDesc)
-      finish('/login')
+      fail(errorDesc)
       return
     }
 
@@ -37,30 +45,53 @@ function AuthCallback() {
       }
     })
 
+    const code = searchParams.get('code') || hashParams.get('code')
     const hasAuthParams =
-      searchParams.has('code') ||
+      Boolean(code) ||
       searchParams.has('token_hash') ||
       hashParams.has('access_token') ||
-      hashParams.has('refresh_token') ||
-      hashParams.has('code')
+      hashParams.has('refresh_token')
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    const resolveSession = async () => {
+      const { data: { session } } = await supabase.auth.getSession()
       if (completed) return
       if (session) {
         finish('/profile')
         return
       }
+
+      if (code) {
+        const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+        if (completed) return
+        if (data?.session) {
+          finish('/profile')
+          return
+        }
+        if (error) {
+          const { data: { session: retrySession } } = await supabase.auth.getSession()
+          if (completed) return
+          if (retrySession) {
+            finish('/profile')
+            return
+          }
+          fail(error.message || 'Не удалось завершить вход. Попробуйте ещё раз.')
+          return
+        }
+      }
+
       if (!hasAuthParams) {
         finish('/login')
         return
       }
+
       timeoutId = window.setTimeout(() => {
         if (!completed) {
-          toast.error('Не удалось завершить вход. Попробуйте ещё раз.')
-          finish('/login')
+          fail('Не удалось завершить вход. Попробуйте ещё раз.')
         }
-      }, 6000)
-    })
+      }, 8000)
+    }
+
+    resolveSession()
 
     return () => {
       completed = true

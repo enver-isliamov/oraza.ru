@@ -1,53 +1,87 @@
-import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Mail, Loader2, CheckCircle, Chrome } from 'lucide-react';
 import { useTranslation, Trans } from 'react-i18next';
+import { toast } from 'sonner';
 import { useAuth } from '../hooks/useAuth';
 import { reachGoal } from '../lib/analytics';
 
 function Login() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { isAuthenticated, signInWithMagicLink, signInWithGoogle } = useAuth();
+  const consentRef = useRef<HTMLLabelElement | null>(null);
   const [email, setEmail] = useState('');
   const [consentAccepted, setConsentAccepted] = useState(false);
+  const [consentHighlight, setConsentHighlight] = useState(false);
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => searchParams.get('auth_error') || '');
 
   useEffect(() => {
     if (isAuthenticated) navigate('/profile', { replace: true });
   }, [isAuthenticated, navigate]);
 
+  useEffect(() => {
+    const authError = searchParams.get('auth_error');
+    if (authError) {
+      setError(authError);
+    }
+  }, [searchParams]);
+
+  const requireConsent = () => {
+    if (consentAccepted) return true;
+    const message = t('auth.consent_required');
+    setError(message);
+    setConsentHighlight(true);
+    toast.error(message);
+    consentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return false;
+  };
+
   const handleMagicLink = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email) return;
-    if (!consentAccepted) {
-      setError(t('auth.consent_required'));
-      return;
-    }
+    if (!requireConsent()) return;
     setLoading(true);
     setError('');
-    const { error } = await signInWithMagicLink(email);
-    setLoading(false);
-    if (error) {
-      setError(error.message);
-    } else {
-      reachGoal('login_magic_link_sent');
-      setSent(true);
+    try {
+      const { error } = await signInWithMagicLink(email);
+      if (error) {
+        setError(error.message);
+        toast.error(error.message);
+      } else {
+        reachGoal('login_magic_link_sent');
+        setSent(true);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : t('common.error');
+      setError(message);
+      toast.error(message);
+    } finally {
+      setLoading(false);
     }
   };
 
   const handleGoogle = async () => {
-    if (!consentAccepted) {
-      setError(t('auth.consent_required'));
-      return;
-    }
+    if (!requireConsent()) return;
     setError('');
     setLoading(true);
     reachGoal('login_google_click');
-    const { error } = await signInWithGoogle();
-    if (error) { setError(error.message); setLoading(false); }
+    try {
+      const { error } = await signInWithGoogle();
+      if (error) {
+        setError(error.message);
+        toast.error(error.message);
+        setLoading(false);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : t('common.error');
+      setError(message);
+      toast.error(message);
+      setLoading(false);
+    }
   };
 
   return (
@@ -89,10 +123,51 @@ function Login() {
           ) : (
             <div className="space-y-4">
 
+              <label
+                ref={consentRef}
+                className={`flex items-start gap-2.5 rounded-xl p-3.5 shadow-sm cursor-pointer border transition-colors ${
+                  consentHighlight && !consentAccepted
+                    ? 'border-rose-400 bg-rose-50/70 ring-2 ring-rose-200'
+                    : 'bg-white border-gray-100'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={consentAccepted}
+                  onChange={(e) => {
+                    setConsentAccepted(e.target.checked);
+                    if (e.target.checked) {
+                      setConsentHighlight(false);
+                      setError('');
+                    }
+                  }}
+                  className="mt-0.5 h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500 flex-shrink-0"
+                />
+                <span className="text-xs text-gray-600 leading-relaxed">
+                  <Trans
+                    i18nKey="auth.consent_label"
+                    components={{
+                      terms: <Link to="/terms" className="text-emerald-600 hover:underline font-medium" />,
+                      privacy: <Link to="/privacy" className="text-emerald-600 hover:underline font-medium" />,
+                    }}
+                  />
+                </span>
+              </label>
+
+              {error && (
+                <p role="alert" className="text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                  {error}
+                </p>
+              )}
+
               {/* Google */}
               <button onClick={handleGoogle} disabled={loading}
                 className="w-full bg-white border border-gray-200 rounded-xl px-4 py-4 flex items-center justify-center gap-3 hover:bg-gray-50 transition-colors shadow-sm disabled:opacity-60">
-                <Chrome className="w-5 h-5 text-blue-500" />
+                {loading ? (
+                  <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+                ) : (
+                  <Chrome className="w-5 h-5 text-blue-500" />
+                )}
                 <span className="font-medium text-gray-800">{t('auth.google_button')}</span>
               </button>
 
@@ -130,32 +205,6 @@ function Login() {
                 </p>
               </form>
 
-              {error && (
-                <p className="text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
-                  {error}
-                </p>
-              )}
-
-              <label className="flex items-start gap-2.5 bg-white border border-gray-100 rounded-xl p-3.5 shadow-sm cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={consentAccepted}
-                  onChange={(e) => {
-                    setConsentAccepted(e.target.checked);
-                    if (e.target.checked) setError('');
-                  }}
-                  className="mt-0.5 h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500 flex-shrink-0"
-                />
-                <span className="text-xs text-gray-600 leading-relaxed">
-                  <Trans
-                    i18nKey="auth.consent_label"
-                    components={{
-                      terms: <Link to="/terms" className="text-emerald-600 hover:underline font-medium" />,
-                      privacy: <Link to="/privacy" className="text-emerald-600 hover:underline font-medium" />,
-                    }}
-                  />
-                </span>
-              </label>
             </div>
           )}
         </div>
