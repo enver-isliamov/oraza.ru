@@ -16,13 +16,21 @@ export const supabase = createClient(
   }
 )
 
+export type ProfileBadge = {
+  id: string
+  name?: string
+  icon?: string
+  desc?: string
+  description?: string
+}
+
 export type Profile = {
   id: string; name: string; username?: string | null; avatar_url?: string | null
   role: 'user' | 'moderator' | 'admin'; provider?: string
   language?: 'ru' | 'crh'; phone?: string | null
   bio?: string | null; village?: string | null
   created_at: string; last_login?: string
-  trust_score?: number; badges?: string[]
+  trust_score?: number; badges?: ProfileBadge[] | null
 }
 
 export type PrayerTimeRow = {

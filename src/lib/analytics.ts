@@ -19,6 +19,11 @@ export type AnalyticsGoal =
   | 'ramadan_fast_logged'
   | 'qaza_updated'
   | 'ramadan_dua_copied'
+  | 'support_mode_switch'
+  | 'support_amount_selected'
+  | 'support_diaspora_click'
+  | 'support_report_opened'
+  | 'patron_badge_toggled'
 
 type MetrikaFn = (...args: unknown[]) => void
 

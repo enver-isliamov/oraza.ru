@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Settings, Bell, Shield, LogOut, ChevronRight, Globe, Heart, Star, Activity, Camera, CheckCheck, Loader2 } from 'lucide-react';
+import { User, Settings, Bell, Shield, LogOut, ChevronRight, Globe, Heart, Star, Activity, Camera, CheckCheck, Loader2, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { useOwnPatronMembership } from '../hooks/useSupportConfig';
 import { supabase } from '../lib/supabase';
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '../components/ui/Skeleton';
@@ -22,6 +23,8 @@ const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024;
 function Profile() {
   const navigate = useNavigate();
   const { user, profile, profileError, loading: authLoading, signOut, refreshProfile } = useAuth();
+  const { membership: patronMembership, toggleBadgeVisibility } = useOwnPatronMembership(user?.id);
+  const [savingPatronBadge, setSavingPatronBadge] = useState(false);
   const [showLogout, setShowLogout] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showNotifSettings, setShowNotifSettings] = useState(false);
@@ -177,56 +180,68 @@ function Profile() {
         // +20 for each meeting organized
         const calculatedTrustScore = 100 + (rCount * 10) + (reqCount * 5) + (mCount * 20);
 
-        // Determine Badges
-        let finalBadges = [];
-        
-        if (profile?.badges && Array.isArray(profile.badges) && profile.badges.length > 0) {
-          finalBadges = profile.badges.map((b: any) => ({
-            id: b.id,
-            name: b.name,
-            icon: ICON_MAP[b.icon] || Shield,
-            color: BADGE_COLORS[b.id] || 'text-gray-500 bg-gray-50 border-gray-200',
-            description: b.desc || b.description
-          }));
-        } else {
-          // Fallback to client-side calculation if no badges in DB
-          if (rCount >= 1) {
-            finalBadges.push({
-              id: 'helper_1',
-              name: t('profile.badges_list.helper_1.name'),
-              icon: Heart,
-              color: BADGE_COLORS['helper_1'],
-              description: t('profile.badges_list.helper_1.desc')
-            });
-          }
-          if (rCount >= 5) {
-            finalBadges.push({
-              id: 'helper_5',
-              name: t('profile.badges_list.helper_5.name'),
-              icon: Shield,
-              color: BADGE_COLORS['helper_5'],
-              description: t('profile.badges_list.helper_5.desc')
-            });
-          }
-          if (mCount >= 1) {
-            finalBadges.push({
-              id: 'organizer',
-              name: t('profile.badges_list.organizer.name'),
-              icon: Star,
-              color: BADGE_COLORS['organizer'],
-              description: t('profile.badges_list.organizer.desc')
-            });
-          }
-          if (reqCount >= 1) {
-            finalBadges.push({
-              id: 'active',
-              name: t('profile.badges_list.active.name'),
-              icon: Activity,
-              color: BADGE_COLORS['active'],
-              description: t('profile.badges_list.active.desc')
+        // Determine Badges: merge DB-persisted badges with calculated activity badges (dedup by id)
+        const badgeMap = new Map<string, { id: string; name: string; icon: any; color: string; description: string }>();
+
+        if (profile?.badges && Array.isArray(profile.badges)) {
+          for (const b of profile.badges) {
+            if (!b || !b.id) continue;
+            badgeMap.set(b.id, {
+              id: b.id,
+              name: b.id === 'patron' ? t('profile.badges_list.patron.name') : (b.name || b.id),
+              icon: ICON_MAP[b.icon || ''] || Shield,
+              color: BADGE_COLORS[b.id] || 'text-gray-500 bg-gray-50 border-gray-200',
+              description: b.id === 'patron' ? t('profile.badges_list.patron.desc') : (b.desc || b.description || '')
             });
           }
         }
+
+        const activityBadges = [
+          rCount >= 1
+            ? {
+                id: 'helper_1',
+                name: t('profile.badges_list.helper_1.name'),
+                icon: Heart,
+                color: BADGE_COLORS['helper_1'],
+                description: t('profile.badges_list.helper_1.desc')
+              }
+            : null,
+          rCount >= 5
+            ? {
+                id: 'helper_5',
+                name: t('profile.badges_list.helper_5.name'),
+                icon: Shield,
+                color: BADGE_COLORS['helper_5'],
+                description: t('profile.badges_list.helper_5.desc')
+              }
+            : null,
+          mCount >= 1
+            ? {
+                id: 'organizer',
+                name: t('profile.badges_list.organizer.name'),
+                icon: Star,
+                color: BADGE_COLORS['organizer'],
+                description: t('profile.badges_list.organizer.desc')
+              }
+            : null,
+          reqCount >= 1
+            ? {
+                id: 'active',
+                name: t('profile.badges_list.active.name'),
+                icon: Activity,
+                color: BADGE_COLORS['active'],
+                description: t('profile.badges_list.active.desc')
+              }
+            : null,
+        ];
+
+        for (const ab of activityBadges) {
+          if (ab && !badgeMap.has(ab.id)) {
+            badgeMap.set(ab.id, ab);
+          }
+        }
+
+        const finalBadges = Array.from(badgeMap.values());
 
         setStats({
           helpResponses: rCount,
@@ -505,6 +520,72 @@ function Profile() {
           )}
         </div>
       </div>
+
+      {/* Patrons Club Card (only for active patrons) */}
+      {patronMembership?.is_active && (
+        <div className="px-4 pb-4">
+          <div className="bg-amber-50 rounded-xl shadow-sm border border-amber-200 p-4">
+            <div className="flex items-start gap-3 mb-3">
+              <div className="w-10 h-10 bg-amber-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                <Heart className="w-5 h-5 text-amber-700" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-bold text-amber-950 text-sm">{t('profile.patron_club_title')}</h3>
+                <p className="text-xs text-amber-800 mt-0.5">{t('profile.patron_club_desc')}</p>
+                {patronMembership.tier_rub && (
+                  <p className="text-xs font-medium text-amber-900 mt-1">
+                    {t('profile.patron_tier_label', {
+                      amount: new Intl.NumberFormat(i18n.language === 'crh' ? 'tr-TR' : 'ru-RU').format(patronMembership.tier_rub),
+                    })}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="pt-3 border-t border-amber-200/70 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-sm font-medium text-amber-950">
+                  {patronMembership.show_badge ? (
+                    <Eye className="w-4 h-4 text-amber-700 flex-shrink-0" />
+                  ) : (
+                    <EyeOff className="w-4 h-4 text-amber-700 flex-shrink-0" />
+                  )}
+                  <span>{t('profile.patron_badge_show')}</span>
+                </div>
+                <p className="text-xs text-amber-800 mt-0.5">{t('profile.patron_badge_hide_hint')}</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={patronMembership.show_badge}
+                disabled={savingPatronBadge}
+                onClick={async () => {
+                  if (savingPatronBadge) return;
+                  const nextVisible = !patronMembership.show_badge;
+                  setSavingPatronBadge(true);
+                  const { error } = await toggleBadgeVisibility(nextVisible);
+                  setSavingPatronBadge(false);
+                  if (error) {
+                    toast.error(t('profile.patron_badge_error'));
+                    return;
+                  }
+                  reachGoal('patron_badge_toggled', { visible: nextVisible });
+                  await refreshProfile();
+                  toast.success(t('profile.patron_badge_updated'));
+                }}
+                className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+                  patronMembership.show_badge ? 'bg-emerald-600' : 'bg-amber-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    patronMembership.show_badge ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Telegram Link Section */}
       <div className="px-4 pb-4">

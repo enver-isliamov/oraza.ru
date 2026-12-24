@@ -12,19 +12,29 @@ window.addEventListener('vite:preloadError', (event) => {
   try {
     if (sessionStorage.getItem('oraza_chunk_retry') !== '1') {
       sessionStorage.setItem('oraza_chunk_retry', '1')
-      window.location.reload()
+      if (sessionStorage.getItem('oraza_chunk_retry') === '1') {
+        window.location.reload()
+      }
     }
   } catch {
-    window.location.reload()
+    // Do not reload when sessionStorage is unavailable to avoid reload loops
   }
 })
 
 window.setTimeout(() => {
   try {
     sessionStorage.removeItem('oraza_boot_recovery')
-    sessionStorage.removeItem('oraza_chunk_retry')
   } catch {
     // Ignore storage errors in private browsing
+  }
+  try {
+    const url = new URL(window.location.href)
+    if (url.searchParams.has('oraza_recover')) {
+      url.searchParams.delete('oraza_recover')
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+    }
+  } catch {
+    // Ignore URL/history errors
   }
 }, 3000)
 

@@ -14,29 +14,37 @@ function lazyWithRetry<T extends ComponentType<any>>(
   importer: () => Promise<{ default: T }>
 ) {
   return lazy(() =>
-    importer().catch((error) => {
-      let alreadyRetried = false
-      try {
-        alreadyRetried = sessionStorage.getItem('oraza_chunk_retry') === '1'
-      } catch {
-        // Ignore storage errors
-      }
-      if (!alreadyRetried) {
+    importer()
+      .then((mod) => {
         try {
-          sessionStorage.setItem('oraza_chunk_retry', '1')
+          sessionStorage.removeItem('oraza_chunk_retry')
         } catch {
           // Ignore storage errors
         }
-        window.location.reload()
-        return new Promise<{ default: T }>(() => {})
-      }
-      try {
-        sessionStorage.removeItem('oraza_chunk_retry')
-      } catch {
-        // Ignore storage errors
-      }
-      throw error
-    })
+        return mod
+      })
+      .catch((error) => {
+        let canRetry = false
+        try {
+          if (sessionStorage.getItem('oraza_chunk_retry') !== '1') {
+            sessionStorage.setItem('oraza_chunk_retry', '1')
+            canRetry = sessionStorage.getItem('oraza_chunk_retry') === '1'
+          }
+        } catch {
+          // Skip reload if sessionStorage is unavailable to avoid reload loops
+          canRetry = false
+        }
+        if (canRetry) {
+          window.location.reload()
+          return new Promise<{ default: T }>(() => {})
+        }
+        try {
+          sessionStorage.removeItem('oraza_chunk_retry')
+        } catch {
+          // Ignore storage errors
+        }
+        throw error
+      })
   )
 }
 
