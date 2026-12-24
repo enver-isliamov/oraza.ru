@@ -35,6 +35,7 @@ import {
   OBLIGATORY_PRAYER_KEYS,
   calculatePrayerTimes,
   dateKeyToMiddayDate,
+  formatDateKeyInTimeZone,
 } from '../lib/prayerEngine'
 import {
   ODD_QADR_NIGHTS,
@@ -96,13 +97,19 @@ export default function Ramadan() {
   const showLiveTimer = status.phase === 'during' || previewLiveTimer
 
   useEffect(() => {
+    const syncCityDate = () => {
+      const nextKey = formatDateKeyInTimeZone(new Date(), city.timeZone)
+      setDayKey((prev) => (prev === nextKey ? prev : nextKey))
+    }
+    syncCityDate()
+    const dayTimer = window.setInterval(syncCityDate, 30_000)
+    return () => window.clearInterval(dayTimer)
+  }, [city.timeZone])
+
+  useEffect(() => {
     if (!showLiveTimer) return
     const timer = window.setInterval(() => {
-      const current = new Date()
-      setNow(current)
-      // Advance day key if midnight crossed while open
-      const nextKey = format(current, 'yyyy-MM-dd')
-      setDayKey((prev) => (prev === nextKey ? prev : nextKey))
+      setNow(new Date())
     }, 1000)
     return () => window.clearInterval(timer)
   }, [showLiveTimer])
