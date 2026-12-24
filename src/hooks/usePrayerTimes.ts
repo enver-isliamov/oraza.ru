@@ -1,42 +1,95 @@
+import { useMemo } from 'react'
 import useSWR, { mutate } from 'swr'
-import { supabase, PrayerTimeRow } from '../lib/supabase'
-import { prayerTimes2026 } from '../store/data/prayerTimes'
 import { format } from 'date-fns'
+import { supabase, PrayerTimeRow } from '../lib/supabase'
 import { reachGoal } from '../lib/analytics'
+import { DEFAULT_RESOLVED_CITY, ResolvedCity } from '../data/cities'
+import {
+  ComputedPrayerTimes,
+  addDaysToDateKey,
+  buildPrayerTimesFromDbRow,
+  calculatePrayerTimes,
+  dateKeyToMiddayDate,
+  formatDateKeyInTimeZone,
+} from '../lib/prayerEngine'
 
-export function usePrayerTimesForDate(date: Date) {
-  const dateStr = format(date, 'yyyy-MM-dd')
-  const { data: prayers = null, isLoading: loading } = useSWR(`prayers_${dateStr}`, async () => {
-    const { data, error } = await supabase.from('prayer_times').select('*').eq('date', dateStr).single()
-    if (data && !error) {
-      return { 
-        ...data, 
-        fajr: data.fajr.slice(0,5), 
-        sunrise: data.sunrise.slice(0,5),
-        dhuhr: data.dhuhr.slice(0,5), 
-        asr: data.asr.slice(0,5),
-        maghrib: data.maghrib.slice(0,5), 
-        isha: data.isha.slice(0,5) 
-      } as PrayerTimeRow
-    } else {
-      const s = prayerTimes2026[dateStr]
-      return s ? { id: 0, ...s } as PrayerTimeRow : null
+function useHybridPrayerTimes(dateStr: string, city: ResolvedCity): ComputedPrayerTimes {
+  const fallback = useMemo(
+    () => calculatePrayerTimes(dateStr, city),
+    [dateStr, city.id, city.lat, city.lng, city.timeZone]
+  )
+
+  const swrKey = city.isSimferopol ? `prayers_db_${dateStr}` : null
+
+  const { data } = useSWR<ComputedPrayerTimes>(
+    swrKey,
+    async () => {
+      const { data: row, error } = await supabase
+        .from('prayer_times')
+        .select('*')
+        .eq('date', dateStr)
+        .maybeSingle()
+
+      if (row && !error) {
+        return buildPrayerTimesFromDbRow(row as PrayerTimeRow)
+      }
+      return fallback
+    },
+    {
+      fallbackData: fallback,
+      revalidateOnFocus: false,
+      shouldRetryOnError: false,
+      dedupingInterval: 60_000,
     }
-  })
+  )
 
-  return { prayers, loading }
+  if (!city.isSimferopol) return fallback
+  return data && data.date === dateStr ? data : fallback
 }
 
-export function usePrayerCompletions(userId: string | null, date: Date) {
+export function usePrayerTimesForDate(
+  date: Date,
+  city: ResolvedCity = DEFAULT_RESOLVED_CITY
+) {
   const dateStr = format(date, 'yyyy-MM-dd')
-  const { data: completed = [], isLoading: loading, error } = useSWR(userId ? `completions_${userId}_${dateStr}` : null, async () => {
-    const { data, error } = await supabase.from('prayer_completions').select('prayer_key').eq('user_id', userId!).eq('date', dateStr)
-    if (error) {
-      console.error('Error fetching completions:', error)
-      throw error
+  const prayers = useHybridPrayerTimes(dateStr, city)
+  return { prayers, loading: false }
+}
+
+export function useTodayPrayers(city: ResolvedCity, dayTickKey?: string) {
+  const todayDateStr = useMemo(
+    () => dayTickKey || formatDateKeyInTimeZone(new Date(), city.timeZone),
+    [dayTickKey, city.timeZone]
+  )
+  const tomorrowDateStr = useMemo(
+    () => addDaysToDateKey(todayDateStr, 1),
+    [todayDateStr]
+  )
+  const todayDate = useMemo(() => dateKeyToMiddayDate(todayDateStr), [todayDateStr])
+
+  const todayPrayers = useHybridPrayerTimes(todayDateStr, city)
+  const tomorrowPrayers = useHybridPrayerTimes(tomorrowDateStr, city)
+
+  return { todayDateStr, todayDate, todayPrayers, tomorrowPrayers }
+}
+
+export function usePrayerCompletions(userId: string | null, date: Date | string) {
+  const dateStr = typeof date === 'string' ? date : format(date, 'yyyy-MM-dd')
+  const { data: completed = [], isLoading: loading, error } = useSWR(
+    userId ? `completions_${userId}_${dateStr}` : null,
+    async () => {
+      const { data, error: fetchError } = await supabase
+        .from('prayer_completions')
+        .select('prayer_key')
+        .eq('user_id', userId!)
+        .eq('date', dateStr)
+      if (fetchError) {
+        console.error('Error fetching completions:', fetchError)
+        throw fetchError
+      }
+      return data?.map((r) => r.prayer_key) ?? []
     }
-    return data?.map(r => r.prayer_key) ?? []
-  })
+  )
 
   if (error) console.error('SWR Error in usePrayerCompletions:', error)
 
@@ -44,14 +97,22 @@ export function usePrayerCompletions(userId: string | null, date: Date) {
     if (!userId) return
     const isCompleted = completed.includes(prayerKey)
     if (isCompleted) {
-      await supabase.from('prayer_completions').delete().eq('user_id', userId).eq('date', dateStr).eq('prayer_key', prayerKey)
+      await supabase
+        .from('prayer_completions')
+        .delete()
+        .eq('user_id', userId)
+        .eq('date', dateStr)
+        .eq('prayer_key', prayerKey)
     } else {
-      const { error: insertError } = await supabase.from('prayer_completions').insert({ user_id: userId, date: dateStr, prayer_key: prayerKey })
+      const { error: insertError } = await supabase
+        .from('prayer_completions')
+        .insert({ user_id: userId, date: dateStr, prayer_key: prayerKey })
       if (!insertError) {
         reachGoal('prayer_completed', { prayer: prayerKey })
       }
     }
     mutate(`completions_${userId}_${dateStr}`)
   }
+
   return { completed, toggle, loading }
 }
