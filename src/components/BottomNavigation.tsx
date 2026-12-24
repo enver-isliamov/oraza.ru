@@ -20,7 +20,7 @@ export default function BottomNavigation() {
 
   const isActive = (path: string) => {
     if (path === '/') return location.pathname === '/'
-    if (path === '/sections') return ['/ethno-calendar','/rituals','/profile','/support','/admin','/notifications'].some(p => location.pathname.startsWith(p))
+    if (path === '/sections') return ['/ethno-calendar','/rituals','/profile','/support','/admin','/notifications','/ramadan'].some(p => location.pathname.startsWith(p))
     if (path === '/micro-yardym') return location.pathname.startsWith('/micro-yardym') || location.pathname.startsWith('/yardym')
     if (path === '/village-meetings') return location.pathname.startsWith('/village-meetings') || location.pathname.startsWith('/meetings')
     return location.pathname.startsWith(path)

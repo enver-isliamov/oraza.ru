@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { Calendar, BookOpen, User, Heart, Shield, Bell } from 'lucide-react'
+import { Calendar, BookOpen, User, Heart, Shield, Bell, Moon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../hooks/useAuth'
 import { useFeatureToggles } from '../hooks/useFeatureToggles'
@@ -11,6 +11,12 @@ export default function Sections() {
   const { featureToggles } = useFeatureToggles()
 
   const sections = [
+    {
+      icon: Moon, bg: 'bg-teal-100', color: 'text-teal-700',
+      title: t('sections.ramadan'), sub: t('sections.ramadan_sub'),
+      path: '/ramadan',
+      show: featureToggles.ramadan
+    },
     {
       icon: Calendar, bg: 'bg-emerald-100', color: 'text-emerald-600',
       title: t('sections.ethno_calendar'), sub: t('sections.ethno_calendar_sub', 'Праздники и памятные даты'),

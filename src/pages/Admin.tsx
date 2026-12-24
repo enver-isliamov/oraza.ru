@@ -758,6 +758,7 @@ export default function Admin() {
                   { id: 'yardym', label: 'Микро-Ярдым' },
                   { id: 'calendar', label: 'Этно-календарь' },
                   { id: 'rituals', label: 'Обряды' },
+                  { id: 'ramadan', label: 'Рамазан-режим' },
                   { id: 'preModeration', label: 'Премодерация Ярдым' }
                 ] as const).map(({ id, label }) => (
                   <div key={id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">

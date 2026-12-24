@@ -23,6 +23,7 @@ import {
 } from '../hooks/usePrayerTimes'
 import { useSelectedCity } from '../hooks/useSelectedCity'
 import { useAuth } from '../hooks/useAuth'
+import { useFeatureToggles } from '../hooks/useFeatureToggles'
 import { reachGoal } from '../lib/analytics'
 import {
   ALL_PRAYER_KEYS,
@@ -46,6 +47,7 @@ function PrayerTimes() {
   const currentLocale = isCrh ? crh : ru
 
   const { user } = useAuth()
+  const { featureToggles } = useFeatureToggles()
   const { city, selectPresetCity, detectGeolocation, detecting } = useSelectedCity()
   const [dayKey, setDayKey] = useState<string | undefined>(undefined)
   const { todayDateStr, todayPrayers, tomorrowPrayers } = useTodayPrayers(city, dayKey)
@@ -170,6 +172,20 @@ function PrayerTimes() {
             <span>{t('namaz.tab_qibla')}</span>
           </button>
         </div>
+
+        {featureToggles.ramadan && (
+          <button
+            type="button"
+            onClick={() => navigate('/ramadan')}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 text-emerald-800 transition-colors"
+          >
+            <span className="flex items-center gap-2 text-xs font-semibold truncate">
+              <Moon className="w-3.5 h-3.5 text-emerald-700 flex-shrink-0" />
+              <span className="truncate">{t('ramadan.prayer_shortcut')}</span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+          </button>
+        )}
       </div>
 
       {activeTab === 'schedule' ? (

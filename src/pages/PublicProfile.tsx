@@ -62,13 +62,13 @@ export default function PublicProfile() {
         <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 flex flex-col items-center text-center mb-4">
           <div className="w-24 h-24 bg-emerald-100 rounded-full flex items-center justify-center text-emerald-600 text-3xl font-bold mb-4 overflow-hidden shadow-inner">
             {profile.avatar_url ? (
-              <img src={profile.avatar_url} alt={profile.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+              <img src={profile.avatar_url} alt={profile.name || ''} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
             ) : (
-              profile.name.charAt(0).toUpperCase()
+              (profile.name || 'U').charAt(0).toUpperCase()
             )}
           </div>
           <h2 className="text-2xl font-bold text-gray-800 mb-1 flex items-center justify-center gap-2">
-            {profile.name}
+            {profile.name || t('auth.user')}
             {profile.role === 'admin' && <span title={t('public_profile.admin_title')}><Shield className="w-5 h-5 text-emerald-500" /></span>}
             {profile.role === 'moderator' && <span title={t('public_profile.moderator_title')}><Shield className="w-5 h-5 text-blue-500" /></span>}
           </h2>
