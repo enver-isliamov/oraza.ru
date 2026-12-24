@@ -19,6 +19,10 @@ on:
         description: "Sync edge_functions_base_url and internal_function_secret into Supabase Vault"
         type: boolean
         default: false
+      sync_auth_urls:
+        description: "Sync Supabase Auth Site URL and Redirect URLs for https://oraza.ru and report Google OAuth config status (booleans only)"
+        type: boolean
+        default: false
       migration_file:
         description: "Optional single migration path (e.g. supabase/migrations/20261223_example.sql)"
         type: string
@@ -246,6 +250,97 @@ jobs:
               body = err.read().decode("utf-8", errors="replace")
               print(f"::error::Vault sync failed (HTTP {err.code}): {body[:300]}")
               sys.exit(1)
+          PY
+
+      - name: Sync Supabase Auth URLs
+        if: ${{ inputs.sync_auth_urls }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.error
+          import urllib.request
+
+          token = os.environ.get("SUPABASE_ACCESS_TOKEN", "")
+          ref = os.environ.get("SUPABASE_PROJECT_REF", "")
+          api_url = f"https://api.supabase.com/v1/projects/{ref}/config/auth"
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Content-Type": "application/json",
+              "User-Agent": "oraza-deploy-workflow/1.0",
+          }
+
+          req_get = urllib.request.Request(api_url, headers=headers, method="GET")
+          try:
+              with urllib.request.urlopen(req_get, timeout=30) as resp:
+                  cfg = json.loads(resp.read().decode("utf-8"))
+          except urllib.error.HTTPError as err:
+              body = err.read().decode("utf-8", errors="replace").replace("\n", " ").replace("\r", " ")
+              print(f"::error::Auth config read failed (HTTP {err.code}): {body[:300]}")
+              sys.exit(1)
+          except Exception as exc:
+              msg = str(exc).replace("\n", " ").replace("\r", " ")
+              print(f"::error::Auth config read error: {msg[:300]}")
+              sys.exit(1)
+
+          site_url = (cfg.get("site_url") or "").strip()
+          site_url_was_oraza = site_url == "https://oraza.ru"
+
+          existing_allow = [
+              u.strip() for u in (cfg.get("uri_allow_list") or "").split(",") if u.strip()
+          ]
+          required_urls = [
+              "https://oraza.ru/auth/callback",
+              "https://oraza.ru/**",
+              "https://www.oraza.ru/auth/callback",
+              "https://www.oraza.ru/**",
+          ]
+          allowlist_had_oraza_callback = (
+              "https://oraza.ru/auth/callback" in existing_allow
+              or "https://oraza.ru/**" in existing_allow
+          )
+
+          google_enabled = bool(cfg.get("external_google_enabled"))
+          google_client_id_set = bool((cfg.get("external_google_client_id") or "").strip())
+          google_secret_set = bool((cfg.get("external_google_secret") or "").strip())
+
+          merged = list(existing_allow)
+          for url in required_urls:
+              if url not in merged:
+                  merged.append(url)
+
+          urls_updated = False
+          if not site_url_was_oraza or len(merged) != len(existing_allow):
+              payload = {
+                  "site_url": "https://oraza.ru",
+                  "uri_allow_list": ",".join(merged),
+              }
+              req_patch = urllib.request.Request(
+                  api_url,
+                  data=json.dumps(payload).encode("utf-8"),
+                  headers=headers,
+                  method="PATCH",
+              )
+              try:
+                  with urllib.request.urlopen(req_patch, timeout=30) as resp:
+                      resp.read()
+                      urls_updated = True
+              except urllib.error.HTTPError as err:
+                  body = err.read().decode("utf-8", errors="replace").replace("\n", " ").replace("\r", " ")
+                  print(f"::error::Auth config update failed (HTTP {err.code}): {body[:300]}")
+                  sys.exit(1)
+              except Exception as exc:
+                  msg = str(exc).replace("\n", " ").replace("\r", " ")
+                  print(f"::error::Auth config update error: {msg[:300]}")
+                  sys.exit(1)
+
+          print(
+              f"::notice::Auth status: site_url_was_oraza={site_url_was_oraza}, "
+              f"allowlist_had_oraza_callback={allowlist_had_oraza_callback}, "
+              f"urls_updated={urls_updated}, google_enabled={google_enabled}, "
+              f"google_client_id_set={google_client_id_set}, google_secret_set={google_secret_set}"
+          )
           PY
 
       - name: Apply optional migration file
