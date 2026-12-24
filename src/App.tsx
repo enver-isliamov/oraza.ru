@@ -1,4 +1,4 @@
-import { useState, useEffect, lazy, Suspense } from 'react'
+import { useState, useEffect, lazy, Suspense, ComponentType } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { WifiOff } from 'lucide-react'
 import { AuthProvider } from './contexts/AuthContext'
@@ -10,27 +10,57 @@ import ErrorBoundary from './components/ErrorBoundary'
 import { Toaster } from 'sonner'
 import './index.css'
 
-const PrayerTimes = lazy(() => import('./pages/PrayerTimes'))
-const Ramadan = lazy(() => import('./pages/Ramadan'))
-const EthnoCalendar = lazy(() => import('./pages/EthnoCalendar'))
-const Rituals = lazy(() => import('./pages/Rituals'))
-const RitualDetail = lazy(() => import('./pages/RitualDetail'))
-const MicroYardym = lazy(() => import('./pages/MicroYardym'))
-const YardymDetail = lazy(() => import('./pages/YardymDetail'))
-const VillageMeetings = lazy(() => import('./pages/VillageMeetings'))
-const MeetingDetail = lazy(() => import('./pages/MeetingDetail'))
-const MeetingEdit = lazy(() => import('./pages/MeetingEdit'))
-const Notifications = lazy(() => import('./pages/Notifications'))
-const Sections = lazy(() => import('./pages/Sections'))
-const Profile = lazy(() => import('./pages/Profile'))
-const PublicProfile = lazy(() => import('./pages/PublicProfile'))
-const Login = lazy(() => import('./pages/Login'))
-const AuthCallback = lazy(() => import('./pages/AuthCallback'))
-const Support = lazy(() => import('./pages/Support'))
-const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'))
-const TermsOfUse = lazy(() => import('./pages/TermsOfUse'))
-const Admin = lazy(() => import('./pages/Admin'))
-const NotFound = lazy(() => import('./pages/NotFound'))
+function lazyWithRetry<T extends ComponentType<any>>(
+  importer: () => Promise<{ default: T }>
+) {
+  return lazy(() =>
+    importer().catch((error) => {
+      let alreadyRetried = false
+      try {
+        alreadyRetried = sessionStorage.getItem('oraza_chunk_retry') === '1'
+      } catch {
+        // Ignore storage errors
+      }
+      if (!alreadyRetried) {
+        try {
+          sessionStorage.setItem('oraza_chunk_retry', '1')
+        } catch {
+          // Ignore storage errors
+        }
+        window.location.reload()
+        return new Promise<{ default: T }>(() => {})
+      }
+      try {
+        sessionStorage.removeItem('oraza_chunk_retry')
+      } catch {
+        // Ignore storage errors
+      }
+      throw error
+    })
+  )
+}
+
+const PrayerTimes = lazyWithRetry(() => import('./pages/PrayerTimes'))
+const Ramadan = lazyWithRetry(() => import('./pages/Ramadan'))
+const EthnoCalendar = lazyWithRetry(() => import('./pages/EthnoCalendar'))
+const Rituals = lazyWithRetry(() => import('./pages/Rituals'))
+const RitualDetail = lazyWithRetry(() => import('./pages/RitualDetail'))
+const MicroYardym = lazyWithRetry(() => import('./pages/MicroYardym'))
+const YardymDetail = lazyWithRetry(() => import('./pages/YardymDetail'))
+const VillageMeetings = lazyWithRetry(() => import('./pages/VillageMeetings'))
+const MeetingDetail = lazyWithRetry(() => import('./pages/MeetingDetail'))
+const MeetingEdit = lazyWithRetry(() => import('./pages/MeetingEdit'))
+const Notifications = lazyWithRetry(() => import('./pages/Notifications'))
+const Sections = lazyWithRetry(() => import('./pages/Sections'))
+const Profile = lazyWithRetry(() => import('./pages/Profile'))
+const PublicProfile = lazyWithRetry(() => import('./pages/PublicProfile'))
+const Login = lazyWithRetry(() => import('./pages/Login'))
+const AuthCallback = lazyWithRetry(() => import('./pages/AuthCallback'))
+const Support = lazyWithRetry(() => import('./pages/Support'))
+const PrivacyPolicy = lazyWithRetry(() => import('./pages/PrivacyPolicy'))
+const TermsOfUse = lazyWithRetry(() => import('./pages/TermsOfUse'))
+const Admin = lazyWithRetry(() => import('./pages/Admin'))
+const NotFound = lazyWithRetry(() => import('./pages/NotFound'))
 
 function PageLoader() {
   return (

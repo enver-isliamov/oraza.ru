@@ -3,7 +3,7 @@
 import { clientsClaim } from 'workbox-core'
 import {
   cleanupOutdatedCaches,
-  createHandlerBoundToURL,
+  matchPrecache,
   precacheAndRoute,
 } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
@@ -44,10 +44,28 @@ self.addEventListener('activate', (event: ExtendableEvent) => {
 cleanupOutdatedCaches()
 precacheAndRoute(self.__WB_MANIFEST)
 
+const htmlNavigationStrategy = new NetworkFirst({
+  cacheName: 'oraza-html-v1',
+  networkTimeoutSeconds: 4,
+  plugins: [new CacheableResponsePlugin({ statuses: [200] })],
+})
+
 registerRoute(
-  new NavigationRoute(createHandlerBoundToURL('/index.html'), {
-    denylist: [/^\/api\//, /\/[^/?]+\.[^/]+$/],
-  })
+  new NavigationRoute(
+    async (options) => {
+      try {
+        const response = await htmlNavigationStrategy.handle(options)
+        if (response) return response
+      } catch {
+        // Offline or network error — fall back to precached app shell
+      }
+      const fallback = await matchPrecache('/index.html')
+      return fallback ?? Response.error()
+    },
+    {
+      denylist: [/^\/api\//, /^\/assets\//, /\/[^/?]+\.[^/]+$/],
+    }
+  )
 )
 
 // Cache ONLY public, non-PII Supabase read tables for offline resilience.

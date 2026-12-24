@@ -39,7 +39,101 @@
   </head>
   <body>
     <noscript><div><img src="https://mc.yandex.ru/watch/106936532" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
-    <div id="root"></div>
+    <div id="root">
+      <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#f9fafb;font-family:system-ui,-apple-system,sans-serif;color:#059669;gap:12px;">
+        <div style="width:36px;height:36px;border:3px solid #d1fae5;border-top-color:#10b981;border-radius:50%;animation:oraza-spin 0.8s linear infinite;"></div>
+        <div style="font-size:14px;font-weight:600;color:#4b5563;">Загрузка ORAZA…</div>
+      </div>
+      <style>@keyframes oraza-spin{to{transform:rotate(360deg)}}</style>
+    </div>
+    <script>
+      (function () {
+        window.__orazaBootOk = false;
+        var recovering = false;
+
+        function clearCachesAndSW() {
+          var tasks = [];
+          try {
+            if (window.caches && caches.keys) {
+              tasks.push(
+                caches.keys().then(function (keys) {
+                  return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+                })
+              );
+            }
+          } catch (e) {}
+          try {
+            if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+              tasks.push(
+                navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  return Promise.all(regs.map(function (r) { return r.unregister(); }));
+                })
+              );
+            }
+          } catch (e) {}
+          return Promise.all(tasks).catch(function () {});
+        }
+
+        function renderFallback() {
+          var root = document.getElementById('root');
+          if (!root || window.__orazaBootOk) return;
+          root.innerHTML =
+            '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f9fafb;padding:16px;font-family:system-ui,-apple-system,sans-serif;">' +
+              '<div style="max-width:360px;width:100%;background:#fff;border:1px solid #e5e7eb;border-radius:20px;padding:24px;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,0.06);">' +
+                '<div style="font-size:18px;font-weight:700;color:#111827;margin-bottom:8px;">Не удалось загрузить приложение</div>' +
+                '<div style="font-size:14px;color:#4b5563;line-height:1.5;margin-bottom:18px;">Похоже, в браузере осталась устаревшая версия файлов после обновления.</div>' +
+                '<button id="oraza-hard-refresh" type="button" style="width:100%;padding:12px 16px;border:none;border-radius:12px;background:#059669;color:#fff;font-size:14px;font-weight:600;cursor:pointer;">Обновить приложение</button>' +
+              '</div>' +
+            '</div>';
+          var btn = document.getElementById('oraza-hard-refresh');
+          if (btn) {
+            btn.addEventListener('click', function () {
+              clearCachesAndSW().then(function () {
+                try { sessionStorage.removeItem('oraza_boot_recovery'); } catch (e) {}
+                var url = new URL(window.location.href);
+                url.searchParams.set('v', String(Date.now()));
+                window.location.replace(url.toString());
+              });
+            });
+          }
+        }
+
+        function recoverApp() {
+          if (window.__orazaBootOk || recovering) return;
+          recovering = true;
+          var alreadyTried = false;
+          try { alreadyTried = sessionStorage.getItem('oraza_boot_recovery') === '1'; } catch (e) {}
+          if (!alreadyTried) {
+            try { sessionStorage.setItem('oraza_boot_recovery', '1'); } catch (e) {}
+            clearCachesAndSW().then(function () {
+              window.location.reload();
+            });
+            return;
+          }
+          renderFallback();
+        }
+
+        window.addEventListener('error', function (event) {
+          var target = event && event.target;
+          if (target && target.tagName === 'SCRIPT') {
+            var src = target.getAttribute('src') || '';
+            if (target.type === 'module' || src.indexOf('/assets/') !== -1) {
+              recoverApp();
+            }
+          }
+        }, true);
+
+        window.addEventListener('vite:preloadError', function () {
+          recoverApp();
+        });
+
+        window.setTimeout(function () {
+          if (!window.__orazaBootOk && navigator.onLine !== false) {
+            recoverApp();
+          }
+        }, 7000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
