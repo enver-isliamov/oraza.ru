@@ -14,10 +14,9 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  INSERT INTO public.profiles (id, email, name, avatar_url, provider)
+  INSERT INTO public.profiles (id, name, avatar_url, provider)
   VALUES (
     NEW.id,
-    NEW.email,
     COALESCE(
       NULLIF(NEW.raw_user_meta_data->>'full_name', ''),
       NULLIF(NEW.raw_user_meta_data->>'name', ''),
@@ -46,10 +45,9 @@ CREATE TRIGGER on_auth_user_created
   EXECUTE FUNCTION public.handle_new_user();
 
 -- 3. Backfill any auth.users rows missing from public.profiles
-INSERT INTO public.profiles (id, email, name, avatar_url, provider)
+INSERT INTO public.profiles (id, name, avatar_url, provider)
 SELECT
   u.id,
-  u.email,
   COALESCE(
     NULLIF(u.raw_user_meta_data->>'full_name', ''),
     NULLIF(u.raw_user_meta_data->>'name', ''),
@@ -81,10 +79,9 @@ BEGIN
     RETURN;
   END IF;
 
-  INSERT INTO public.profiles (id, email, name, avatar_url, provider)
+  INSERT INTO public.profiles (id, name, avatar_url, provider)
   SELECT
     u.id,
-    u.email,
     COALESCE(
       NULLIF(u.raw_user_meta_data->>'full_name', ''),
       NULLIF(u.raw_user_meta_data->>'name', ''),
