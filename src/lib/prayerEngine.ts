@@ -264,7 +264,7 @@ export function dateKeyToMiddayDate(dateStr: string): Date {
 
 export function calculatePrayerTimes(dateStr: string, city: ResolvedCity): ComputedPrayerTimes {
   const { year, month, day } = parseDateKey(dateStr)
-  const safeLat = Math.max(-65, Math.min(65, city.lat))
+  const safeLat = Math.max(-89.9, Math.min(89.9, city.lat))
   const lng = city.lng
   const jdBase = julianDay(year, month, day)
 
@@ -308,8 +308,10 @@ export function calculatePrayerTimes(dateStr: string, city: ResolvedCity): Compu
     return t
   }
 
-  const sunriseUT = solveByAltitude(SUNRISE_SUNSET_ALTITUDE_DEG, true, 6) ?? dhuhrUT - 6
-  const maghribUT = solveByAltitude(SUNRISE_SUNSET_ALTITUDE_DEG, false, 6) ?? dhuhrUT + 6
+  const rawSunrise = solveByAltitude(SUNRISE_SUNSET_ALTITUDE_DEG, true, 6)
+  const rawMaghrib = solveByAltitude(SUNRISE_SUNSET_ALTITUDE_DEG, false, 6)
+  const sunriseUT = rawSunrise ?? dhuhrUT - 6
+  const maghribUT = rawMaghrib ?? dhuhrUT + 6
   const nightHours = Math.max(0, 24 - (maghribUT - sunriseUT))
 
   const fajrPortion = Math.min(FAJR_ANGLE_DEG / 60, 0.5)

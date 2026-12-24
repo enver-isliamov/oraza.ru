@@ -39,11 +39,11 @@ function Profile() {
   useEffect(() => {
     if (!user) return;
     // Check if telegram is already linked
-    supabase.from('telegram_users').select('telegram_id').eq('user_id', user.id).single()
+    supabase.from('telegram_users').select('telegram_id').eq('user_id', user.id).maybeSingle()
       .then(({ data }) => {
-        if (data?.telegram_id) setTelegramLinked(true);
+        setTelegramLinked(Boolean(data?.telegram_id));
       });
-  }, [user, t]);
+  }, [user]);
 
   const handleUnlinkTelegram = async () => {
     if (!user) return;
@@ -59,9 +59,10 @@ function Profile() {
       if (error) throw error;
       setTelegramLinked(false);
       setTelegramCode(null);
+      toast.success(t('profile.telegram_unlinked'));
     } catch (error) {
       console.error('Error unlinking telegram:', error);
-      alert(t('profile.error_unlink'));
+      toast.error(t('profile.error_unlink'));
     } finally {
       setTelegramLoading(false);
     }
@@ -77,7 +78,7 @@ function Profile() {
       reachGoal('telegram_code_generated');
     } catch (error) {
       console.error('Error generating telegram code:', error);
-      alert(t('profile.error_generate'));
+      toast.error(t('profile.error_generate'));
     } finally {
       setTelegramLoading(false);
     }
@@ -506,9 +507,17 @@ function Profile() {
               <div className="space-y-2">
                 <p className="text-xs text-gray-600 font-medium">{t('profile.telegram_how_to')}</p>
                 <ol className="text-xs text-gray-500 space-y-1 list-decimal list-inside">
-                  <li>{t('profile.telegram_step_1')} <a href="https://t.me/OrazaAppBot" target="_blank" rel="noopener noreferrer" className="text-blue-500 font-bold hover:underline">@OrazaAppBot</a></li>
+                  <li>{t('profile.telegram_step_1')} <a href={`https://t.me/OrazaAppBot?start=${encodeURIComponent(telegramCode)}`} target="_blank" rel="noopener noreferrer" className="text-blue-500 font-bold hover:underline">@OrazaAppBot</a></li>
                   <li>{t('profile.telegram_step_2')} <code className="bg-gray-100 px-1 rounded">/start {telegramCode}</code></li>
                 </ol>
+                <a
+                  href={`https://t.me/OrazaAppBot?start=${encodeURIComponent(telegramCode)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 w-full inline-flex items-center justify-center bg-blue-500 text-white py-2.5 rounded-xl text-xs font-semibold hover:bg-blue-600 transition-colors"
+                >
+                  {t('profile.telegram_open_bot')}
+                </a>
               </div>
               <button 
                 onClick={() => setTelegramCode(null)}

@@ -9,6 +9,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useFeatureToggles } from '../hooks/useFeatureToggles'
 import {
   OBLIGATORY_PRAYER_KEYS,
+  PrayerKey,
   getHijriDate,
   getNextPrayerInfo,
 } from '../lib/prayerEngine'
@@ -19,7 +20,7 @@ import PwaInstallPrompt from '../components/PwaInstallPrompt'
 import SectionTabs from '../components/SectionTabs'
 import PrayerCountdown from '../components/PrayerCountdown'
 import CityPickerDialog from '../components/CityPickerDialog'
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 export default function Home() {
@@ -44,10 +45,25 @@ export default function Home() {
     () => getHijriDate(todayDate, city.timeZone),
     [todayDate, city.timeZone]
   )
-  const nextInfo = useMemo(
-    () => getNextPrayerInfo(todayPrayers, tomorrowPrayers, new Date()),
-    [todayPrayers, tomorrowPrayers]
-  )
+  const [activeNext, setActiveNext] = useState<{ nextKey: PrayerKey; isTomorrow: boolean }>(() => {
+    const info = getNextPrayerInfo(todayPrayers, tomorrowPrayers, new Date())
+    return { nextKey: info.nextKey, isTomorrow: info.isTomorrow }
+  })
+
+  useEffect(() => {
+    const info = getNextPrayerInfo(todayPrayers, tomorrowPrayers, new Date())
+    setActiveNext((prev) =>
+      prev.nextKey === info.nextKey && prev.isTomorrow === info.isTomorrow
+        ? prev
+        : { nextKey: info.nextKey, isTomorrow: info.isTomorrow }
+    )
+  }, [todayPrayers, tomorrowPrayers])
+
+  const handleNextPrayerChange = useCallback((nextKey: PrayerKey, isTomorrow: boolean) => {
+    setActiveNext((prev) =>
+      prev.nextKey === nextKey && prev.isTomorrow === isTomorrow ? prev : { nextKey, isTomorrow }
+    )
+  }, [])
 
   const dateLocale = isCrh ? crh : ru
   const cityDisplayName = isCrh ? city.nameCrh : city.nameRu
@@ -114,6 +130,7 @@ export default function Home() {
               timeZone={city.timeZone}
               variant="hero"
               onDayChange={setDayKey}
+              onNextPrayerChange={handleNextPrayerChange}
             />
           </div>
 
@@ -122,7 +139,7 @@ export default function Home() {
             {OBLIGATORY_PRAYER_KEYS.map((prayerKey) => {
               const time = todayPrayers[prayerKey]
               const isCompleted = completed.includes(prayerKey)
-              const isNext = !nextInfo.isTomorrow && nextInfo.nextKey === prayerKey
+              const isNext = !activeNext.isTomorrow && activeNext.nextKey === prayerKey
               return (
                 <button
                   key={prayerKey}

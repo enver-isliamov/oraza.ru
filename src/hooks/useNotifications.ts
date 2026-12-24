@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 
 export type AppNotification = {
   id: string; user_id: string
-  type: 'meeting_update' | 'meeting_date_set' | 'help_response' | 'help_request_new' | 'system'
+  type: 'meeting_update' | 'meeting_date_set' | 'help_response' | 'help_request_new' | 'system' | 'comment_reply' | 'mention'
   title: string; body?: string; link?: string
   is_read: boolean; created_at: string
 }
