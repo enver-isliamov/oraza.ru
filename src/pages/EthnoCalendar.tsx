@@ -10,6 +10,8 @@ const crh = ru; // date-fns doesn't have crh locale, using ru as fallback
 import { useEthnoEvents } from '../hooks/useEthnoEvents';
 import { EthnoEventRow } from '../lib/supabase';
 import SectionTabs from '../components/SectionTabs';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
+import { Button } from '../components/ui/button';
 
 function EthnoCalendar() {
   const { t, i18n } = useTranslation();
@@ -159,58 +161,63 @@ function EthnoCalendar() {
         )}
       </div>
 
-      {selectedEvent && (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center modal-overlay" onClick={() => setSelectedEvent(null)}>
-          <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 animate-slide-up" onClick={e => e.stopPropagation()}>
-            <div className="flex items-start gap-4 mb-4">
-              <div className="flex-shrink-0 text-center bg-emerald-50 rounded-xl p-3">
-                <div className="text-3xl font-bold text-emerald-600">{new Date(selectedEvent.event_date).getDate()}</div>
-                <div className="text-sm text-emerald-600 font-medium uppercase">
-                  {format(new Date(selectedEvent.event_date), 'MMM', { locale: currentLocale })}
+      <Dialog open={Boolean(selectedEvent)} onOpenChange={(open) => !open && setSelectedEvent(null)}>
+        <DialogContent className="sm:max-w-md">
+          {selectedEvent && (
+            <>
+              <DialogHeader className="pr-8">
+                <div className="flex items-start gap-4">
+                  <div className="flex-shrink-0 text-center bg-emerald-50 rounded-xl p-3">
+                    <div className="text-3xl font-bold text-emerald-600">{new Date(selectedEvent.event_date).getDate()}</div>
+                    <div className="text-sm text-emerald-600 font-medium uppercase">
+                      {format(new Date(selectedEvent.event_date), 'MMM', { locale: currentLocale })}
+                    </div>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <DialogTitle className="text-xl font-bold text-gray-800 leading-snug">
+                      {isCrh && selectedEvent.title_crh ? selectedEvent.title_crh : selectedEvent.title}
+                    </DialogTitle>
+                    {isCrh && selectedEvent.title_crh ? (
+                      <p className="text-sm text-gray-500 mt-1">{selectedEvent.title}</p>
+                    ) : (
+                      selectedEvent.title_crh && <p className="text-sm text-gray-500 mt-1">{selectedEvent.title_crh}</p>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <div className="flex-1">
-                <h2 className="text-xl font-bold text-gray-800">{isCrh && selectedEvent.title_crh ? selectedEvent.title_crh : selectedEvent.title}</h2>
-                {isCrh && selectedEvent.title_crh ? (
-                  <p className="text-sm text-gray-500 mt-1">{selectedEvent.title}</p>
-                ) : (
-                  selectedEvent.title_crh && <p className="text-sm text-gray-500 mt-1">{selectedEvent.title_crh}</p>
+              </DialogHeader>
+              <div className="space-y-4">
+                {(isCrh && selectedEvent.description_crh ? selectedEvent.description_crh : selectedEvent.description) && (
+                  <div>
+                    <h3 className="font-semibold text-gray-700 mb-1">{t('calendar.description')}</h3>
+                    <p className="text-gray-600">{isCrh && selectedEvent.description_crh ? selectedEvent.description_crh : selectedEvent.description}</p>
+                  </div>
                 )}
+                {!isCrh && selectedEvent.description_crh && (
+                  <div>
+                    <h3 className="font-semibold text-gray-700 mb-1">{t('calendar.crh_desc')}</h3>
+                    <p className="text-gray-600 italic">{selectedEvent.description_crh}</p>
+                  </div>
+                )}
+                {isCrh && selectedEvent.description && (
+                  <div>
+                    <h3 className="font-semibold text-gray-700 mb-1">Rusça</h3>
+                    <p className="text-gray-600 italic">{selectedEvent.description}</p>
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  <Info className="w-4 h-4 text-emerald-600" />
+                  <span className="text-sm text-gray-500">
+                    {format(new Date(selectedEvent.event_date), 'd MMMM yyyy', { locale: currentLocale })}
+                  </span>
+                </div>
               </div>
-            </div>
-            <div className="space-y-4">
-              {(isCrh && selectedEvent.description_crh ? selectedEvent.description_crh : selectedEvent.description) && (
-                <div>
-                  <h3 className="font-semibold text-gray-700 mb-1">{t('calendar.description')}</h3>
-                  <p className="text-gray-600">{isCrh && selectedEvent.description_crh ? selectedEvent.description_crh : selectedEvent.description}</p>
-                </div>
-              )}
-              {!isCrh && selectedEvent.description_crh && (
-                <div>
-                  <h3 className="font-semibold text-gray-700 mb-1">{t('calendar.crh_desc')}</h3>
-                  <p className="text-gray-600 italic">{selectedEvent.description_crh}</p>
-                </div>
-              )}
-              {isCrh && selectedEvent.description && (
-                <div>
-                  <h3 className="font-semibold text-gray-700 mb-1">Rusça</h3>
-                  <p className="text-gray-600 italic">{selectedEvent.description}</p>
-                </div>
-              )}
-              <div className="flex items-center gap-2">
-                <Info className="w-4 h-4 text-emerald-600" />
-                <span className="text-sm text-gray-500">
-                  {format(new Date(selectedEvent.event_date), 'd MMMM yyyy', { locale: currentLocale })}
-                </span>
-              </div>
-            </div>
-            <button onClick={() => setSelectedEvent(null)}
-              className="w-full mt-6 bg-emerald-500 text-white font-semibold py-3 rounded-xl hover:bg-emerald-600 transition-colors">
-              {t('common.close')}
-            </button>
-          </div>
-        </div>
-      )}
+              <Button onClick={() => setSelectedEvent(null)} className="w-full bg-emerald-500 hover:bg-emerald-600 text-white">
+                {t('common.close')}
+              </Button>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

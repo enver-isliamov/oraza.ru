@@ -7,6 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { Skeleton } from '../components/ui/Skeleton';
 import { toast } from 'sonner';
 import { reachGoal } from '../lib/analytics';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../components/ui/dialog';
+import { Button } from '../components/ui/button';
 
 import { ICON_MAP, BADGE_COLORS } from '../lib/constants';
 
@@ -598,98 +600,109 @@ function Profile() {
         </button>
       </div>
 
-      {showLogout && (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center modal-overlay" onClick={() => setShowLogout(false)}>
-          <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 animate-slide-up" onClick={e => e.stopPropagation()}>
-            <h2 className="text-xl font-bold text-gray-800 text-center mb-2">{t('profile.logout_confirm')}</h2>
-            <p className="text-gray-600 text-center mb-6">{t('profile.logout_desc')}</p>
-            <div className="flex gap-3">
-              <button onClick={() => setShowLogout(false)} className="flex-1 py-3 border border-gray-200 rounded-xl text-gray-600 font-medium">{t('common.cancel')}</button>
-              <button onClick={handleLogout} className="flex-1 bg-rose-500 text-white py-3 rounded-xl font-medium hover:bg-rose-600">{t('profile.logout')}</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Dialog open={showLogout} onOpenChange={setShowLogout}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-center">{t('profile.logout_confirm')}</DialogTitle>
+            <DialogDescription className="text-center">{t('profile.logout_desc')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-row gap-2 sm:justify-end">
+            <Button variant="outline" onClick={() => setShowLogout(false)} className="flex-1 sm:flex-none">
+              {t('common.cancel')}
+            </Button>
+            <Button variant="destructive" onClick={handleLogout} className="flex-1 sm:flex-none">
+              {t('profile.logout')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Settings Modal */}
-      {showSettings && (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center modal-overlay" onClick={() => setShowSettings(false)}>
-          <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 animate-slide-up" onClick={e => e.stopPropagation()}>
-            <h2 className="text-xl font-bold text-gray-800 mb-4">{t('profile.settings')}</h2>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-gray-700">{t('profile.dark_mode')}</span>
-                <button className="w-11 h-6 bg-gray-200 rounded-full relative opacity-50 cursor-not-allowed">
-                  <span className="absolute left-1 top-1 w-4 h-4 bg-white rounded-full" />
-                </button>
-              </div>
-              <p className="text-xs text-gray-400">{t('profile.in_development')}</p>
+      <Dialog open={showSettings} onOpenChange={setShowSettings}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('profile.settings')}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="text-gray-700">{t('profile.dark_mode')}</span>
+              <button type="button" disabled className="w-11 h-6 bg-gray-200 rounded-full relative opacity-50 cursor-not-allowed">
+                <span className="absolute left-1 top-1 w-4 h-4 bg-white rounded-full" />
+              </button>
             </div>
-            <button onClick={() => setShowSettings(false)} className="w-full mt-6 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium">{t('common.close')}</button>
+            <p className="text-xs text-gray-400">{t('profile.in_development')}</p>
           </div>
-        </div>
-      )}
+          <Button variant="secondary" onClick={() => setShowSettings(false)} className="w-full">
+            {t('common.close')}
+          </Button>
+        </DialogContent>
+      </Dialog>
 
       {/* Notifications Settings Modal */}
-      {showNotifSettings && (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center modal-overlay" onClick={() => setShowNotifSettings(false)}>
-          <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 animate-slide-up" onClick={e => e.stopPropagation()}>
-            <h2 className="text-xl font-bold text-gray-800 mb-4">{t('profile.notifications')}</h2>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-gray-700">{t('profile.push_notifications')}</span>
-                <button className="w-11 h-6 bg-emerald-500 rounded-full relative">
-                  <span className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full" />
-                </button>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-gray-700">{t('profile.email_notifications')}</span>
-                <button className="w-11 h-6 bg-gray-200 rounded-full relative">
-                  <span className="absolute left-1 top-1 w-4 h-4 bg-white rounded-full" />
-                </button>
-              </div>
-            </div>
-            <button onClick={() => setShowNotifSettings(false)} className="w-full mt-6 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium">{t('common.close')}</button>
+      <Dialog open={showNotifSettings} onOpenChange={setShowNotifSettings}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('profile.notifications')}</DialogTitle>
+            <DialogDescription>{t('profile.manage_notifications_desc')}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Button
+              type="button"
+              onClick={() => {
+                setShowNotifSettings(false);
+                navigate('/notifications');
+              }}
+              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              {t('profile.open_notifications')}
+            </Button>
+            <Button variant="secondary" onClick={() => setShowNotifSettings(false)} className="w-full">
+              {t('common.close')}
+            </Button>
           </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
       {/* Security Modal */}
-      {showSecurity && (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center modal-overlay" onClick={() => setShowSecurity(false)}>
-          <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 animate-slide-up" onClick={e => e.stopPropagation()}>
-            <h2 className="text-xl font-bold text-gray-800 mb-4">{t('profile.security')}</h2>
-            <div className="space-y-4">
-              <div className="p-4 bg-gray-50 rounded-xl border border-gray-100">
-                <p className="text-sm text-gray-500 mb-1">{t('profile.current_session')}</p>
-                <p className="font-medium text-gray-800">{navigator.userAgent.split(' ')[0]} • {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
-              </div>
-              {profile?.provider === 'email' && (
-                <button className="w-full py-3 border border-gray-200 text-gray-700 rounded-xl font-medium hover:bg-gray-50">
-                  {t('profile.change_password')}
-                </button>
-              )}
-              <div className="pt-2 border-t border-gray-100 space-y-2">
-                <button
-                  onClick={() => { setShowSecurity(false); navigate('/privacy'); }}
-                  className="w-full py-2.5 px-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 flex items-center justify-between"
-                >
-                  <span>{t('legal.privacy_title')}</span>
-                  <ChevronRight className="w-4 h-4 text-gray-400" />
-                </button>
-                <button
-                  onClick={() => { setShowSecurity(false); navigate('/terms'); }}
-                  className="w-full py-2.5 px-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 flex items-center justify-between"
-                >
-                  <span>{t('legal.terms_title')}</span>
-                  <ChevronRight className="w-4 h-4 text-gray-400" />
-                </button>
-              </div>
+      <Dialog open={showSecurity} onOpenChange={setShowSecurity}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('profile.security')}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="p-4 bg-gray-50 rounded-xl border border-gray-100">
+              <p className="text-sm text-gray-500 mb-1">{t('profile.current_session')}</p>
+              <p className="font-medium text-gray-800">{navigator.userAgent.split(' ')[0]} • {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
             </div>
-            <button onClick={() => setShowSecurity(false)} className="w-full mt-6 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium">{t('common.close')}</button>
+            {profile?.provider === 'email' && (
+              <Button variant="outline" className="w-full">
+                {t('profile.change_password')}
+              </Button>
+            )}
+            <div className="pt-2 border-t border-gray-100 space-y-2">
+              <button
+                type="button"
+                onClick={() => { setShowSecurity(false); navigate('/privacy'); }}
+                className="w-full py-2.5 px-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 flex items-center justify-between"
+              >
+                <span>{t('legal.privacy_title')}</span>
+                <ChevronRight className="w-4 h-4 text-gray-400" />
+              </button>
+              <button
+                type="button"
+                onClick={() => { setShowSecurity(false); navigate('/terms'); }}
+                className="w-full py-2.5 px-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 flex items-center justify-between"
+              >
+                <span>{t('legal.terms_title')}</span>
+                <ChevronRight className="w-4 h-4 text-gray-400" />
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+          <Button variant="secondary" onClick={() => setShowSecurity(false)} className="w-full">
+            {t('common.close')}
+          </Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

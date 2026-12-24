@@ -24,9 +24,11 @@ export default function BottomNavigation() {
     return location.pathname.startsWith(path)
   }
 
+  const isAdmin = location.pathname.startsWith('/admin')
+
   return (
     <nav className="fixed bottom-0 left-0 right-0 bg-background/80 backdrop-blur-md border-t border-border safe-area-bottom z-50">
-      <div className="max-w-md mx-auto flex justify-around items-center h-16 relative">
+      <div className={`${isAdmin ? 'max-w-5xl' : 'max-w-md md:max-w-2xl'} mx-auto flex justify-around items-center h-16 relative`}>
         {navItems.filter(item => item.show).map(({ path, label, icon: Icon }) => {
           const active = isActive(path)
           return (

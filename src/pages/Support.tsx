@@ -1,11 +1,27 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Heart, ExternalLink, Copy, Check, MessageCircle, Mail } from 'lucide-react';
+import { Heart, ExternalLink, Copy, Check, MessageCircle, Mail, Share2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { getSafePaymentUrl } from '../lib/urlValidation';
 import { reachGoal } from '../lib/analytics';
 
 const DEFAULT_SUPPORT_URL = 'https://pay.cloudtips.ru/p/8a27e9ab';
 const SUPPORT_URL = getSafePaymentUrl(import.meta.env.VITE_SUPPORT_URL) ?? DEFAULT_SUPPORT_URL;
+
+function getSafeTelegramChannelUrl(raw?: string): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 't.me' || parsed.pathname.length <= 1) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+const TELEGRAM_CHANNEL_URL = getSafeTelegramChannelUrl(import.meta.env.VITE_TELEGRAM_CHANNEL_URL);
 
 function Support() {
   const navigate = useNavigate();
@@ -16,6 +32,28 @@ function Support() {
     reachGoal('support_copy_link');
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleShare = async () => {
+    const shareUrl = window.location.origin;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'ORAZA',
+          text: 'ORAZA — расписание намазов, этно-календарь, взаимопомощь и встречи сёл.',
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        // User canceled share sheet
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast.success('Ссылка скопирована в буфер обмена');
+    } catch {
+      toast.error('Не удалось скопировать ссылку');
+    }
   };
 
   return (
@@ -73,25 +111,45 @@ function Support() {
           <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
             <h3 className="font-semibold text-gray-800 mb-3">Другие способы поддержки</h3>
             <div className="space-y-3">
-              <a href="#" className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
-                <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
-                  <MessageCircle className="w-5 h-5 text-blue-600" />
+              {TELEGRAM_CHANNEL_URL && (
+                <a
+                  href={TELEGRAM_CHANNEL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+                >
+                  <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center flex-shrink-0">
+                    <MessageCircle className="w-5 h-5 text-blue-600" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-gray-800">Telegram канал</p>
+                    <p className="text-sm text-gray-500">Подпишитесь и расскажите друзьям</p>
+                  </div>
+                  <ExternalLink className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={handleShare}
+                className="w-full flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-left"
+              >
+                <div className="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center flex-shrink-0">
+                  <Share2 className="w-5 h-5 text-indigo-600" />
                 </div>
-                <div className="flex-1">
-                  <p className="font-medium text-gray-800">Telegram канал</p>
-                  <p className="text-sm text-gray-500">Подпишитесь и расскажите друзьям</p>
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium text-gray-800">Поделиться проектом</p>
+                  <p className="text-sm text-gray-500">Расскажите об ORAZA близким и друзьям</p>
                 </div>
-                <ExternalLink className="w-4 h-4 text-gray-400" />
-              </a>
+              </button>
               <a href="mailto:support@oraza.ru" className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
-                <div className="w-10 h-10 bg-amber-100 rounded-lg flex items-center justify-center">
+                <div className="w-10 h-10 bg-amber-100 rounded-lg flex items-center justify-center flex-shrink-0">
                   <Mail className="w-5 h-5 text-amber-600" />
                 </div>
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   <p className="font-medium text-gray-800">Написать нам</p>
                   <p className="text-sm text-gray-500">support@oraza.ru</p>
                 </div>
-                <ExternalLink className="w-4 h-4 text-gray-400" />
+                <ExternalLink className="w-4 h-4 text-gray-400 flex-shrink-0" />
               </a>
             </div>
           </div>
