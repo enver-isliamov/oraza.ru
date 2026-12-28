@@ -4,7 +4,7 @@
 
 - **ID задачи:** `PUB-15`
 - **Размер:** `XL`
-- **Статус:** `in_progress`
+- **Статус:** `done`
 - **Волна:** 4
 - **Ветка / PR:** `feat/wave4-rituals-masters-yandex-map-audit` / PR #28
 - **Зависимости:** `PUB-13`
@@ -38,3 +38,4 @@
 - Страница `/masters` включена в `scripts/prerender-seo.mjs`, `public/sitemap.xml` (23 URL), `api/_lib/sectionsMeta.js` и `vercel.json`.
 - Полная поддержка `RU` / `QRM (кириллица)` / `QRM (латиница)`.
 - Цели Метрики: `masters_catalog_opened`, `master_submitted`, `master_contact_click`.
+- **Деплой БД:** миграция `20261229_community_masters.sql` применена успешно (`Deploy Supabase` run `52403978844`).

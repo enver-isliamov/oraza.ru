@@ -4,7 +4,7 @@
 
 - **ID задачи:** `PUB-17`
 - **Размер:** `M`
-- **Статус:** `in_progress`
+- **Статус:** `done`
 - **Волна:** 4
 - **Ветка / PR:** `feat/wave4-rituals-masters-yandex-map-audit` / PR #28
 - **Зависимости:** —
@@ -24,3 +24,4 @@
    - В `src/pages/Login.tsx` добавлена кнопка «Войти через Яндекс» (с проверкой чекбокса согласия 152-ФЗ и целью `login_yandex_click`).
 3. **CSP (`vercel.json`):** `https://avatars.yandex.net` добавлен в `img-src`.
 4. **Активация:** по инструкции [YANDEX_OAUTH_SETUP.md](../YANDEX_OAUTH_SETUP.md) владелец создаёт приложение в Yandex OAuth, добавляет `YANDEX_CLIENT_ID` и `YANDEX_CLIENT_SECRET` в GitHub Secrets и запускает `Deploy Supabase`.
+5. **Деплой Edge Function:** `yandex-auth` задеплоена успешно (`Deploy Supabase` run `52403978844`).

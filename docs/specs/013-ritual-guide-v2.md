@@ -4,7 +4,7 @@
 
 - **ID задачи:** `PUB-13`
 - **Размер:** `L`
-- **Статус:** `in_progress`
+- **Статус:** `done`
 - **Волна:** 4
 - **Ветка / PR:** `feat/wave4-rituals-masters-yandex-map-audit` / PR #28
 - **Зависимости:** `PUB-12`
