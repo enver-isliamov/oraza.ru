@@ -30,6 +30,9 @@ export type AnalyticsGoal =
   | 'profile_village_set'
   | 'fund_photo_report_uploaded'
   | 'fund_photo_report_viewed'
+  | 'meeting_shared'
+  | 'prayer_schedule_shared'
+  | 'city_seo_page_viewed'
 
 type MetrikaFn = (...args: unknown[]) => void
 

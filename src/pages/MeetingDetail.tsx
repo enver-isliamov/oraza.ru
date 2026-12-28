@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ChevronLeft, MapPin, Calendar, Users, Bell, BellOff, Heart, ExternalLink, Phone, Mail, Check, Edit, Copy, MessageCircle } from 'lucide-react';
+import { ChevronLeft, MapPin, Calendar, Users, Bell, BellOff, Heart, ExternalLink, Phone, Mail, Check, Edit, Copy, MessageCircle, Share2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { getDateFnsLocale, formatLocalizedNumber } from '../lib/dateLocales';
 import { pickLocalizedText } from '../lib/crhTranslit';
 import { formatDistrictName, formatVillageDisplayName, getDistrictById, getVillageById } from '../data/villages';
 import { useMeetingDetail, useMeetings } from '../hooks/useMeetings';
 import { useAuth } from '../hooks/useAuth';
+import { useSeoMeta } from '../hooks/useSeoMeta';
+import { SITE_ORIGIN } from '../lib/seo';
 import { supabase } from '../lib/supabase';
 import { getSafePaymentUrl, isValidOptionalPaymentUrl, normalizePaymentUrl } from '../lib/urlValidation';
 import { toast } from 'sonner';
@@ -28,7 +30,25 @@ function MeetingDetail() {
   const { user, profile } = useAuth();
   const { meeting, participants, loading } = useMeetingDetail(id);
   const { toggleAttend, toggleSubscribe, updateMeeting, isGoing, isSubscribed } = useMeetings(user?.id);
-  
+
+  const meetingSeo = useMemo(() => {
+    if (!meeting) return null;
+    const villageName = meeting.village || 'Встреча села';
+    const descParts = [
+      meeting.meeting_date ? `Дата: ${meeting.meeting_date}` : '',
+      meeting.location ? `Место: ${meeting.location}` : '',
+      meeting.description || '',
+    ].filter(Boolean);
+    return {
+      title: `${villageName} — встреча односельчан | Койдешлер · ORAZA`,
+      description: descParts.join('. ') || 'Встреча односельчан на платформе ORAZA.',
+      canonicalPath: `/meetings/${meeting.id}`,
+      ogImage: `${SITE_ORIGIN}/api/og?type=meeting&id=${encodeURIComponent(meeting.id)}`,
+      ogType: 'article' as const,
+    };
+  }, [meeting]);
+  useSeoMeta(meetingSeo);
+
   const dateLocale = getDateFnsLocale(i18n.language);
   const [copied, setCopied] = useState(false);
   const [editingFund, setEditingFund] = useState(false);
@@ -132,6 +152,34 @@ function MeetingDetail() {
   };
   const days = daysUntil();
 
+  const handleShareMeeting = async () => {
+    if (!meeting) return;
+    const shareUrl = `${SITE_ORIGIN}/meetings/${meeting.id}`;
+    const linked = getVillageById(meeting.village_id);
+    const title = linked
+      ? formatVillageDisplayName(linked, i18n.language)
+      : pickLocalizedText(meeting.village, meeting.village_crh, i18n.language);
+    reachGoal('meeting_shared', { meeting_id: meeting.id });
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title,
+          text: meeting.description || title,
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        // User canceled share sheet
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast.success(t('meetings.link_copied'));
+    } catch {
+      toast.error(t('common.error'));
+    }
+  };
+
   return (
     <div className="animate-fade-in min-h-screen bg-gray-50">
       {/* Header */}
@@ -139,7 +187,7 @@ function MeetingDetail() {
         <button onClick={() => navigate('/village-meetings')} className="flex items-center gap-2 text-gray-600 mb-2">
           <ChevronLeft className="w-5 h-5" /><span>{t('common.back')}</span>
         </button>
-        <div className="flex items-start justify-between">
+        <div className="flex items-start justify-between gap-2">
           <div>
             {(() => {
               const linked = getVillageById(meeting.village_id);
@@ -174,12 +222,23 @@ function MeetingDetail() {
               </div>
             )}
           </div>
-          {canEdit && (
-            <button onClick={() => navigate(`/meetings/${id}/edit`)}
-              className="flex items-center gap-1 text-sm text-emerald-600 border border-emerald-200 rounded-lg px-3 py-1.5 hover:bg-emerald-50">
-              <Edit className="w-4 h-4" /><span>{t('common.edit')}</span>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={handleShareMeeting}
+              title={t('meetings.share')}
+              aria-label={t('meetings.share')}
+              className="flex items-center gap-1 text-sm text-gray-600 border border-gray-200 rounded-lg p-1.5 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 transition-colors"
+            >
+              <Share2 className="w-4 h-4" />
             </button>
-          )}
+            {canEdit && (
+              <button onClick={() => navigate(`/meetings/${id}/edit`)}
+                className="flex items-center gap-1 text-sm text-emerald-600 border border-emerald-200 rounded-lg px-3 py-1.5 hover:bg-emerald-50">
+                <Edit className="w-4 h-4" /><span>{t('common.edit')}</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

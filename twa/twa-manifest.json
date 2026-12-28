@@ -1,0 +1,67 @@
+{
+  "packageId": "ru.oraza.app",
+  "host": "oraza.ru",
+  "name": "ORAZA — Крымскотатарское приложение",
+  "launcherName": "ORAZA",
+  "display": "standalone",
+  "themeColor": "#10B981",
+  "themeColorDark": "#064E3B",
+  "navigationColor": "#FFFFFF",
+  "navigationColorDark": "#064E3B",
+  "navigationDividerColor": "#E5E7EB",
+  "navigationDividerColorDark": "#065F46",
+  "backgroundColor": "#FFFFFF",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://oraza.ru/icon-512x512.png",
+  "maskableIconUrl": "https://oraza.ru/icon-512x512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "oraza-release"
+  },
+  "appVersionName": "3.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [
+    {
+      "name": "Расписание намазов",
+      "shortName": "Намазы",
+      "url": "https://oraza.ru/prayer-times",
+      "chosenIconUrl": "https://oraza.ru/icon-192x192.png"
+    },
+    {
+      "name": "Микро-Ярдым",
+      "shortName": "Ярдым",
+      "url": "https://oraza.ru/micro-yardym",
+      "chosenIconUrl": "https://oraza.ru/icon-192x192.png"
+    },
+    {
+      "name": "Койдешлер 2.0",
+      "shortName": "Койдешлер",
+      "url": "https://oraza.ru/village-meetings",
+      "chosenIconUrl": "https://oraza.ru/icon-192x192.png"
+    },
+    {
+      "name": "Режим Рамазан",
+      "shortName": "Рамазан",
+      "url": "https://oraza.ru/ramadan",
+      "chosenIconUrl": "https://oraza.ru/icon-192x192.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://oraza.ru/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {
+    "locationDelegation": {
+      "enabled": true
+    }
+  },
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "minSdkVersion": 21,
+  "orientation": "portrait"
+}

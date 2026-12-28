@@ -7,6 +7,8 @@ import { toast } from 'sonner';
 import { useHelpRequests } from '../hooks/useHelpRequests';
 import { useAuth } from '../hooks/useAuth';
 import { useVillageCounts } from '../hooks/useVillageCounts';
+import { useSeoMeta } from '../hooks/useSeoMeta';
+import { STATIC_SEO_ROUTES } from '../lib/seo';
 import { HelpRequestRow, supabase } from '../lib/supabase';
 import { getSafePaymentUrl, isValidOptionalPaymentUrl, normalizePaymentUrl } from '../lib/urlValidation';
 import { useFeatureToggles } from '../hooks/useFeatureToggles';
@@ -35,6 +37,8 @@ type NewReq = {
 
 function MicroYardym() {
   const { t } = useTranslation();
+  const seo = STATIC_SEO_ROUTES['/micro-yardym'];
+  useSeoMeta({ title: seo.title, description: seo.description, canonicalPath: seo.path, ogImage: seo.ogImage });
   const navigate = useNavigate();
   const { user, profile } = useAuth();
   const { countsMap: villageCounts } = useVillageCounts();

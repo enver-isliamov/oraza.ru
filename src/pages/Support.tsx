@@ -26,6 +26,8 @@ import { reachGoal } from '../lib/analytics';
 import { AppLanguage, normalizeAppLanguage, pickLocalizedText, toCrhScript } from '../lib/crhTranslit';
 import { formatLocalizedNumber } from '../lib/dateLocales';
 import { useAuth } from '../hooks/useAuth';
+import { useSeoMeta } from '../hooks/useSeoMeta';
+import { STATIC_SEO_ROUTES } from '../lib/seo';
 import {
   useSupportConfig,
   useSupportReports,
@@ -82,6 +84,8 @@ function localizeMonthLabel(label: string, appLang: AppLanguage): string {
 
 function Support() {
   const { t, i18n } = useTranslation();
+  const seo = STATIC_SEO_ROUTES['/support'];
+  useSeoMeta({ title: seo.title, description: seo.description, canonicalPath: seo.path, ogImage: seo.ogImage });
   const navigate = useNavigate();
   const { user, refreshProfile } = useAuth();
   const appLang = normalizeAppLanguage(i18n.language);

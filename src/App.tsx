@@ -123,6 +123,7 @@ export default function App() {
             <Route path="/" element={<Layout />}>
               <Route index                    element={<Home />} />
               <Route path="prayer-times"      element={<PrayerTimes />} />
+              <Route path="prayer-times/:cityId" element={<PrayerTimes />} />
               <Route path="ramadan"           element={<Ramadan />} />
               <Route path="ethno-calendar"    element={<EthnoCalendar />} />
               <Route path="rituals"           element={<Rituals />} />

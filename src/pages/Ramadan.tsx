@@ -26,6 +26,8 @@ import {
 import { toast } from 'sonner'
 import { useAuth } from '../hooks/useAuth'
 import { useSelectedCity } from '../hooks/useSelectedCity'
+import { useSeoMeta } from '../hooks/useSeoMeta'
+import { STATIC_SEO_ROUTES } from '../lib/seo'
 import { useTodayPrayers } from '../hooks/usePrayerTimes'
 import {
   FastingStatus,
@@ -68,6 +70,8 @@ const STATUS_BADGE_CLASSES: Record<FastingStatus, string> = {
 
 export default function Ramadan() {
   const { t, i18n } = useTranslation()
+  const seo = STATIC_SEO_ROUTES['/ramadan']
+  useSeoMeta({ title: seo.title, description: seo.description, canonicalPath: seo.path, ogImage: seo.ogImage })
   const navigate = useNavigate()
   const dateLocale = getDateFnsLocale(i18n.language)
   const { user } = useAuth()

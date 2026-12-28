@@ -3,6 +3,8 @@ import { ChevronLeft, FileText, Mail, Shield } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { LEGAL_CONTACT_EMAIL, LegalDocument, TERMS_CONTENT } from '../data/legalContent'
 import { getCrhScript, toCrhScript } from '../lib/crhTranslit'
+import { useSeoMeta } from '../hooks/useSeoMeta'
+import { STATIC_SEO_ROUTES } from '../lib/seo'
 
 function localizeLegalDoc(doc: LegalDocument, script: 'latn' | 'cyrl'): LegalDocument {
   if (script === 'latn') return doc
@@ -24,6 +26,8 @@ export default function TermsOfUse() {
   const { t, i18n } = useTranslation()
   const script = getCrhScript(i18n.language)
   const doc = script ? localizeLegalDoc(TERMS_CONTENT.crh, script) : TERMS_CONTENT.ru
+  const seo = STATIC_SEO_ROUTES['/terms']
+  useSeoMeta({ title: seo.title, description: seo.description, canonicalPath: seo.path, ogImage: seo.ogImage })
 
   const handleBack = () => {
     if (window.history.length > 1) navigate(-1)
