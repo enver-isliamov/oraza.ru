@@ -6,7 +6,7 @@
 - **Размер:** `XL`
 - **Статус:** `done`
 - **Волна:** 4
-- **Ветка / PR:** `feat/wave4-rituals-masters-yandex-map-audit` / PR #28
+- **Ветка / PR:** `feat/wave4-rituals-masters-yandex-map-audit` / PR #29
 - **Зависимости:** `PUB-13`
 
 ## 1. Проблема и ценность для сообщества
