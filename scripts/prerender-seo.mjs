@@ -207,7 +207,7 @@ const routes = [
       ],
     }
   }),
-  ...['ramadan', 'ethno-calendar', 'rituals', 'micro-yardym', 'village-meetings', 'support', 'privacy', 'terms'].map(
+  ...['ramadan', 'ethno-calendar', 'rituals', 'masters', 'micro-yardym', 'village-meetings', 'support', 'privacy', 'terms'].map(
     (section) => {
       const m = SECTION_OG_META[section]
       const p = `/${section}`

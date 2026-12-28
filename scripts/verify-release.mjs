@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict'
+import { execFileSync, execSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const REPO = path.resolve(__dirname, '..')
+const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'oraza-verify-'))
+
+try {
+  // 1. Typecheck Service Worker + production build + SEO prerender
+  console.log('[1/9] Typechecking SW and running npm run build...')
+  execSync('npx tsc -p tsconfig.sw.json --noEmit && npm run build', {
+    cwd: REPO,
+    stdio: 'inherit',
+  })
+
+  // 2. Verify api/_lib/prayerCalc.js parity with src/lib/prayerEngine.ts (12 cities x 5 dates)
+  console.log('[2/9] Checking prayerCalc.js parity with prayerEngine.ts...')
+  const peBundle = path.join(TMP_DIR, 'prayer_engine.mjs')
+  const citiesBundle = path.join(TMP_DIR, 'cities.mjs')
+  await build({
+    entryPoints: [path.join(REPO, 'src/lib/prayerEngine.ts')],
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    outfile: peBundle,
+  })
+  await build({
+    entryPoints: [path.join(REPO, 'src/data/cities.ts')],
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    outfile: citiesBundle,
+  })
+  const tsEngine = await import(`file://${peBundle}`)
+  const tsCities = await import(`file://${citiesBundle}`)
+  const apiPrayer = await import(`file://${path.join(REPO, 'api/_lib/prayerCalc.js')}`)
+  assert.equal(apiPrayer.CRIMEAN_CITIES.length, tsCities.CRIMEAN_CITIES.length)
+  for (const city of tsCities.CRIMEAN_CITIES) {
+    const apiCity = apiPrayer.getCityById(city.id)
+    assert.ok(apiCity, `Missing city ${city.id}`)
+    const resolved = tsCities.resolveCity({ type: 'preset', cityId: city.id })
+    for (const d of ['2026-12-28', '2027-02-08', '2027-03-21', '2027-06-21', '2027-09-23']) {
+      const a = tsEngine.calculatePrayerTimes(d, resolved)
+      const b = apiPrayer.calculateCityPrayerTimes(d, apiCity)
+      for (const k of ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha']) {
+        assert.equal(b[k], a[k], `Mismatch ${city.id} ${d} ${k}: api=${b[k]} ts=${a[k]}`)
+      }
+    }
+  }
+
+  // 3. Verify /api/og returns valid 1200x630 PNG across all 4 modes
+  console.log('[3/9] Verifying /api/og PNG generation (4 modes)...')
+  const { renderOgCardPng } = await import(`file://${path.join(REPO, 'api/_lib/ogRenderer.js')}`)
+  const ogHandler = (await import(`file://${path.join(REPO, 'api/og.js')}`)).default
+  const makeMockRes = () => {
+    const headers = {}
+    let statusCode = 200
+    let body = null
+    return {
+      get statusCode() { return statusCode },
+      set statusCode(v) { statusCode = v },
+      headers,
+      setHeader(k, v) { headers[k.toLowerCase()] = v },
+      end(chunk) { body = chunk },
+      getBody() { return body },
+    }
+  }
+  const assertPng = (buf, label) => {
+    assert.ok(Buffer.isBuffer(buf), `${label}: not a Buffer`)
+    assert.deepEqual([...buf.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], `${label}: bad PNG sig`)
+    assert.equal(buf.readUInt32BE(16), 1200, `${label}: bad width`)
+    assert.equal(buf.readUInt32BE(20), 630, `${label}: bad height`)
+  }
+  const rDefault = makeMockRes()
+  await ogHandler({ url: '/api/og?type=default&section=home' }, rDefault)
+  assert.equal(rDefault.statusCode, 200)
+  assertPng(rDefault.getBody(), 'og-default')
+  const rCity = makeMockRes()
+  await ogHandler({ url: '/api/og?type=city&city=bakhchysarai' }, rCity)
+  assert.equal(rCity.statusCode, 200)
+  assertPng(rCity.getBody(), 'og-city')
+  assertPng(renderOgCardPng({ type: 'meeting', title: 'Ускут — Üsküt', subtitle: '14 января 2027', fundGoal: 100000, fundCurrent: 50000, fundVerified: true }), 'og-meeting')
+  assertPng(renderOgCardPng({ type: 'yardym', urgent: true, categoryLabel: 'Донорство', title: 'Срочно нужна кровь', description: 'Тест', district: 'Симферополь', responsesCount: 3 }), 'og-yardym')
+
+  // 4. Verify /api/meta UUID guard, XSS escaping, and PII exclusion
+  console.log('[4/9] Verifying /api/meta security (UUID, XSS, PII)...')
+  const metaHandler = (await import(`file://${path.join(REPO, 'api/meta.js')}`)).default
+  const rBad = makeMockRes()
+  await metaHandler({ url: '/api/meta?type=meeting&id=not-a-uuid' }, rBad)
+  assert.equal(rBad.statusCode, 200)
+  assert.match(String(rBad.getBody()), /section=village-meetings/)
+
+  const origFetch = globalThis.fetch
+  const origUrl = process.env.VITE_SUPABASE_URL
+  const origKey = process.env.VITE_SUPABASE_ANON_KEY
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co'
+  process.env.VITE_SUPABASE_ANON_KEY = 'dummy-key'
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ([{
+      id: '11111111-1111-4111-8111-111111111111',
+      village: 'Ускут <script>alert(1)</script>',
+      meeting_date: '2027-01-14',
+      description: 'Тест </script><img src=x onerror=alert(1)>',
+      organizer_phone: '+79780000000',
+      organizer_email: 'secret@example.com',
+    }]),
+  })
+  try {
+    const rXss = makeMockRes()
+    await metaHandler({ url: '/api/meta?type=meeting&id=11111111-1111-4111-8111-111111111111' }, rXss)
+    const html = String(rXss.getBody())
+    assert.equal(html.includes('<script>alert(1)'), false)
+    assert.equal(html.includes('</script><img'), false)
+    assert.equal(html.includes('+79780000000'), false)
+    assert.equal(html.includes('secret@example.com'), false)
+  } finally {
+    globalThis.fetch = origFetch
+    if (origUrl === undefined) delete process.env.VITE_SUPABASE_URL
+    else process.env.VITE_SUPABASE_URL = origUrl
+    if (origKey === undefined) delete process.env.VITE_SUPABASE_ANON_KEY
+    else process.env.VITE_SUPABASE_ANON_KEY = origKey
+  }
+
+  // 5. Validate vercel.json anchored bot regexes
+  console.log('[5/9] Validating vercel.json bot regexes...')
+  const vercel = JSON.parse(fs.readFileSync(path.join(REPO, 'vercel.json'), 'utf8'))
+  const bots = ['TelegramBot (like TwitterBot)', 'WhatsApp/2.23', 'vkShare; (http://vk.com)', 'facebookexternalhit/1.1', 'Mozilla/5.0 (compatible; Googlebot/2.1)', 'Mozilla/5.0 (compatible; YandexBot/3.0)', 'Discordbot/2.0', 'Viber/18.0', 'Twitterbot/1.0']
+  const humans = ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Safari/604.1', 'Mozilla/5.0 (Linux; Android 14) Chrome/131.0.0.0 Mobile Safari/537.36', 'Mozilla/5.0 Firefox/133.0']
+  for (const rw of vercel.rewrites.slice(0, 4)) {
+    const re = new RegExp(`^${rw.has[0].value}$`)
+    for (const ua of bots) assert.equal(re.test(ua), true, `Bot UA missed: ${ua}`)
+    for (const ua of humans) assert.equal(re.test(ua), false, `Human UA matched: ${ua}`)
+  }
+
+  // 6. Validate TWA manifest, assetlinks.json, and updater script
+  console.log('[6/9] Validating TWA config and assetlinks updater...')
+  const twaManifest = JSON.parse(fs.readFileSync(path.join(REPO, 'twa/twa-manifest.json'), 'utf8'))
+  assert.equal(twaManifest.packageId, 'ru.oraza.app')
+  const assetlinks = JSON.parse(fs.readFileSync(path.join(REPO, 'public/.well-known/assetlinks.json'), 'utf8'))
+  assert.equal(assetlinks[0].target.package_name, 'ru.oraza.app')
+  const tmpAsset = path.join(TMP_DIR, 'assetlinks.json')
+  const sampleFp = 'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99'
+  execFileSync('node', [path.join(REPO, 'twa/scripts/update-assetlinks.mjs'), '--out', tmpAsset, sampleFp])
+  assert.deepEqual(JSON.parse(fs.readFileSync(tmpAsset, 'utf8'))[0].target.sha256_cert_fingerprints, [sampleFp])
+
+  // 7. Verify sitemap.xml URLs match prerendered dist/**/index.html files
+  console.log('[7/9] Verifying sitemap.xml and prerendered dist HTML pages...')
+  const sitemap = fs.readFileSync(path.join(REPO, 'public/sitemap.xml'), 'utf8')
+  const locs = [...sitemap.matchAll(/<loc>https:\/\/oraza\.ru([^<]*)<\/loc>/g)].map((m) => m[1] || '/')
+  assert.ok(locs.length >= 22, `Expected >= 22 sitemap URLs, got ${locs.length}`)
+  for (const loc of locs) {
+    const file = loc === '/' ? path.join(REPO, 'dist/index.html') : path.join(REPO, 'dist', loc.replace(/^\/+/, ''), 'index.html')
+    assert.ok(fs.existsSync(file), `Missing prerendered file for ${loc}: ${file}`)
+  }
+
+  // 8. Check i18n crh-Latn for unexpected Cyrillic + zero native alert() in src/
+  console.log('[8/9] Checking i18n crh-Latn and scanning for native alert()...')
+  const i18nSrc = fs.readFileSync(path.join(REPO, 'src/i18n.ts'), 'utf8')
+  const crhPart = i18nSrc.slice(i18nSrc.indexOf("'crh-Latn'"))
+  const allowedKeys = new Set(['lang_ru', 'lang_crh_cyrl', 'thanks_ru'])
+  const badCyr = []
+  for (const line of crhPart.split('\n')) {
+    const m = /^\s*"([^"]+)":\s*"([^"]*[А-Яа-яЁё][^"]*)"/.exec(line)
+    if (m && !allowedKeys.has(m[1])) badCyr.push(`${m[1]}: ${m[2]}`)
+  }
+  assert.deepEqual(badCyr, [], `Unexpected Cyrillic in crh-Latn: ${badCyr.join('; ')}`)
+
+  const srcFiles = []
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (/\.(ts|tsx)$/.test(entry.name)) srcFiles.push(full)
+    }
+  }
+  walk(path.join(REPO, 'src'))
+  const alertHits = []
+  for (const f of srcFiles) {
+    const content = fs.readFileSync(f, 'utf8')
+    if (/(^|[^a-zA-Z0-9_.])alert\s*\(/m.test(content) || /\bwindow\.alert\s*\(/.test(content)) {
+      alertHits.push(path.relative(REPO, f))
+    }
+  }
+  assert.deepEqual(alertHits, [], `Found native alert() calls in: ${alertHits.join(', ')}`)
+
+  // 9. Privacy scan over repo files (skip .png, node_modules, dist, .git)
+  console.log('[9/9] Running privacy hygiene scan...')
+  const privateRe = /PRIV-[0-9]+|orazaru\.vercel\.app/i
+  const leakHits = []
+  const checkDirs = ['src', 'api', 'docs', 'scripts', 'supabase', 'twa', 'public']
+  for (const rel of checkDirs) {
+    const abs = path.join(REPO, rel)
+    if (!fs.existsSync(abs)) continue
+    const walkCheck = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) walkCheck(full)
+        else if (!/\.(png|jpg|jpeg|webp|woff2?|ico|svg)$/.test(entry.name)) {
+          const text = fs.readFileSync(full, 'utf8')
+          if (privateRe.test(text)) leakHits.push(path.relative(REPO, full))
+        }
+      }
+    }
+    walkCheck(abs)
+  }
+  assert.deepEqual(leakHits, [], `Private marker leaked into public repo files: ${leakHits.join(', ')}`)
+
+  console.log(`ALL_VERIFY_CHECKS_PASSED (${locs.length} SEO pages)`)
+} finally {
+  fs.rmSync(TMP_DIR, { recursive: true, force: true })
+}

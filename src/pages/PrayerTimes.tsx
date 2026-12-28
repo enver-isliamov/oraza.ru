@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
@@ -58,22 +58,30 @@ function PrayerTimes() {
   const normalizedRouteCityId = routeCityId?.trim().toLowerCase()
   const routeCityOption = normalizedRouteCityId ? getCityById(normalizedRouteCityId) : undefined
   const isInvalidRouteCity = Boolean(normalizedRouteCityId && !routeCityOption)
-
-  const city = useMemo(
-    () =>
-      routeCityOption
-        ? resolveCity({ type: 'preset', cityId: routeCityOption.id })
-        : storedCity,
-    [routeCityOption, storedCity]
-  )
+  const prevRouteCityIdRef = useRef<string | undefined>(undefined)
 
   useEffect(() => {
-    if (!routeCityOption) return
+    if (!routeCityOption) {
+      prevRouteCityIdRef.current = undefined
+      return
+    }
+    if (prevRouteCityIdRef.current === routeCityOption.id) return
+    prevRouteCityIdRef.current = routeCityOption.id
     reachGoal('city_seo_page_viewed', { city: routeCityOption.id })
     if (storedCity.id !== routeCityOption.id) {
       selectPresetCity(routeCityOption.id)
     }
   }, [routeCityOption, selectPresetCity, storedCity.id])
+
+  const city = useMemo(
+    () =>
+      routeCityOption && storedCity.id === routeCityOption.id
+        ? resolveCity({ type: 'preset', cityId: routeCityOption.id })
+        : routeCityOption && prevRouteCityIdRef.current !== routeCityOption.id
+          ? resolveCity({ type: 'preset', cityId: routeCityOption.id })
+          : storedCity,
+    [routeCityOption, storedCity]
+  )
 
   const seoMeta = useMemo(() => {
     if (routeCityOption) {
@@ -151,6 +159,18 @@ function PrayerTimes() {
     },
     [navigate, normalizedRouteCityId, selectPresetCity]
   )
+
+  const handleDetectGeolocation = useCallback(async () => {
+    const result = await detectGeolocation()
+    if (result.ok && normalizedRouteCityId) {
+      if (result.snappedCity) {
+        navigate(`/prayer-times/${result.snappedCity.id}`, { replace: true })
+      } else {
+        navigate('/prayer-times', { replace: true })
+      }
+    }
+    return result
+  }, [detectGeolocation, navigate, normalizedRouteCityId])
 
   const handleShareSchedule = async () => {
     const sharePath = city.isGeolocation ? '/prayer-times' : `/prayer-times/${city.id}`
@@ -492,7 +512,7 @@ function PrayerTimes() {
         onOpenChange={setCityDialogOpen}
         selectedCity={city}
         onSelectCity={handleSelectCity}
-        onDetectGeolocation={detectGeolocation}
+        onDetectGeolocation={handleDetectGeolocation}
         detecting={detecting}
       />
     </div>

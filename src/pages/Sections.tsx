@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { Calendar, BookOpen, User, Heart, Shield, Bell, Moon } from 'lucide-react'
+import { Calendar, BookOpen, User, Heart, Shield, Bell, Moon, Store } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../hooks/useAuth'
 import { useFeatureToggles } from '../hooks/useFeatureToggles'
@@ -25,9 +25,15 @@ export default function Sections() {
     },
     {
       icon: BookOpen, bg: 'bg-amber-100', color: 'text-amber-600',
-      title: t('sections.rituals'), sub: t('sections.rituals_sub', 'Никях, Дженазе, Суннат'),
+      title: t('sections.rituals'), sub: t('sections.rituals_sub', '12 обрядов, чек-листы и дуа'),
       path: '/rituals',
       show: featureToggles.rituals
+    },
+    {
+      icon: Store, bg: 'bg-emerald-100', color: 'text-emerald-700',
+      title: t('sections.masters'), sub: t('sections.masters_sub'),
+      path: '/masters',
+      show: featureToggles.masters
     },
     {
       icon: Bell, bg: 'bg-blue-100', color: 'text-blue-600',

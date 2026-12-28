@@ -1,6 +1,19 @@
-import { useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MapPin, Users, Calendar, ExternalLink, Plus, Check } from 'lucide-react'
+import {
+  MapPin,
+  Users,
+  Calendar,
+  ExternalLink,
+  Plus,
+  Check,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  Navigation,
+  Filter,
+} from 'lucide-react'
 import {
   CRIMEA_SVG_HEIGHT,
   CRIMEA_SVG_WIDTH,
@@ -17,6 +30,52 @@ import {
   projectCrimeaCoords,
 } from '../data/villages'
 import { pickLocalizedText } from '../lib/crhTranslit'
+
+type MapFilterMode = 'all' | 'meetings' | 'members'
+
+interface Viewport {
+  zoom: number
+  cx: number
+  cy: number
+}
+
+interface ProjectedVillage {
+  village: CrimeanVillage
+  x: number
+  y: number
+}
+
+interface ClusterNode {
+  id: string
+  x: number
+  y: number
+  villages: ProjectedVillage[]
+  membersSum: number
+  meetingsSum: number
+}
+
+const MIN_ZOOM = 1
+const MAX_ZOOM = 4.5
+const DEFAULT_VIEWPORT: Viewport = {
+  zoom: 1,
+  cx: CRIMEA_SVG_WIDTH / 2,
+  cy: CRIMEA_SVG_HEIGHT / 2,
+}
+
+function clampViewport(next: Viewport): Viewport {
+  const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next.zoom))
+  const vw = CRIMEA_SVG_WIDTH / zoom
+  const vh = CRIMEA_SVG_HEIGHT / zoom
+  const minCx = vw / 2
+  const maxCx = CRIMEA_SVG_WIDTH - vw / 2
+  const minCy = vh / 2
+  const maxCy = CRIMEA_SVG_HEIGHT - vh / 2
+  return {
+    zoom,
+    cx: minCx >= maxCx ? CRIMEA_SVG_WIDTH / 2 : Math.max(minCx, Math.min(maxCx, next.cx)),
+    cy: minCy >= maxCy ? CRIMEA_SVG_HEIGHT / 2 : Math.max(minCy, Math.min(maxCy, next.cy)),
+  }
+}
 
 interface CrimeaVillagesMapProps {
   selectedDistrict: CrimeaDistrictId | 'all'
@@ -44,37 +103,426 @@ export default function CrimeaVillagesMap({
   onSetHomeVillage,
 }: CrimeaVillagesMapProps) {
   const { t, i18n } = useTranslation()
+  const svgRef = useRef<SVGSVGElement | null>(null)
+  const dragRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    startCx: number
+    startCy: number
+    moved: boolean
+  } | null>(null)
+
+  const [viewport, setViewport] = useState<Viewport>(DEFAULT_VIEWPORT)
+  const [mapFilter, setMapFilter] = useState<MapFilterMode>('all')
+  const [hoveredVillageId, setHoveredVillageId] = useState<string | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
 
   const coastlinePath = useMemo(() => getCrimeaCoastlinePath(), [])
 
-  const projectedVillages = useMemo(
+  const projectedVillages = useMemo<ProjectedVillage[]>(
     () =>
-      CRIMEAN_VILLAGES.map((village) => ({
-        village,
-        point: projectCrimeaCoords(village.lat, village.lng),
-      })),
+      CRIMEAN_VILLAGES.map((village) => {
+        const point = projectCrimeaCoords(village.lat, village.lng)
+        return { village, x: point.x, y: point.y }
+      }),
     []
   )
+
+  const homeProjected = useMemo(
+    () => (homeVillageId ? projectedVillages.find((p) => p.village.id === homeVillageId) ?? null : null),
+    [homeVillageId, projectedVillages]
+  )
+
+  const totalMembers = useMemo(
+    () => Object.values(villageCounts).reduce((acc, val) => acc + (Number(val) || 0), 0),
+    [villageCounts]
+  )
+  const totalMeetings = useMemo(
+    () => Object.values(meetingCounts).reduce((acc, val) => acc + (Number(val) || 0), 0),
+    [meetingCounts]
+  )
+  const withMeetingsCount = useMemo(
+    () => projectedVillages.filter((p) => (meetingCounts[p.village.id] ?? 0) > 0).length,
+    [projectedVillages, meetingCounts]
+  )
+  const withMembersCount = useMemo(
+    () => projectedVillages.filter((p) => (villageCounts[p.village.id] ?? 0) > 0).length,
+    [projectedVillages, villageCounts]
+  )
+
+  // Auto-zoom to district bounds when district filter changes
+  useEffect(() => {
+    if (selectedDistrict === 'all') {
+      setViewport(DEFAULT_VIEWPORT)
+      return
+    }
+    const items = projectedVillages.filter((p) => p.village.districtId === selectedDistrict)
+    if (items.length === 0) {
+      setViewport(DEFAULT_VIEWPORT)
+      return
+    }
+    const xs = items.map((i) => i.x)
+    const ys = items.map((i) => i.y)
+    const minX = Math.min(...xs)
+    const maxX = Math.max(...xs)
+    const minY = Math.min(...ys)
+    const maxY = Math.max(...ys)
+    const spanX = Math.max(70, maxX - minX + 70)
+    const spanY = Math.max(60, maxY - minY + 60)
+    const zoom = Math.min(3.2, Math.max(1.4, Math.min(CRIMEA_SVG_WIDTH / spanX, CRIMEA_SVG_HEIGHT / spanY)))
+    setViewport(clampViewport({ zoom, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 }))
+  }, [selectedDistrict, projectedVillages])
+
+  const focusPoint = useCallback((x: number, y: number, targetZoom = 2.4) => {
+    setViewport((prev) => clampViewport({ zoom: Math.max(prev.zoom, targetZoom), cx: x, cy: y }))
+  }, [])
+
+  // Gently center when a village is selected from outside while zoomed in
+  const prevSelectedRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!selectedVillageId || selectedVillageId === prevSelectedRef.current) return
+    prevSelectedRef.current = selectedVillageId
+    const found = projectedVillages.find((p) => p.village.id === selectedVillageId)
+    if (!found) return
+    setViewport((prev) => {
+      if (prev.zoom <= 1.05) return prev
+      return clampViewport({ zoom: prev.zoom, cx: found.x, cy: found.y })
+    })
+  }, [selectedVillageId, projectedVillages])
+
+  const filteredVillages = useMemo(() => {
+    return projectedVillages.filter(({ village }) => {
+      const isSelected = village.id === selectedVillageId
+      const isHome = village.id === homeVillageId
+      if (isSelected || isHome) return true
+      if (mapFilter === 'meetings' && (meetingCounts[village.id] ?? 0) <= 0) return false
+      if (mapFilter === 'members' && (villageCounts[village.id] ?? 0) <= 0) return false
+      return true
+    })
+  }, [projectedVillages, mapFilter, meetingCounts, villageCounts, selectedVillageId, homeVillageId])
+
+  // Smart clustering for regular villages when zoomed out; keeps home, selected, and active-meeting villages unclustered
+  const { singles, clusters } = useMemo(() => {
+    const pinned: ProjectedVillage[] = []
+    const regular: ProjectedVillage[] = []
+
+    for (const item of filteredVillages) {
+      const isSelected = item.village.id === selectedVillageId
+      const isHome = item.village.id === homeVillageId
+      const hasMeetings = (meetingCounts[item.village.id] ?? 0) > 0
+      const inDistrict = selectedDistrict === 'all' || item.village.districtId === selectedDistrict
+      if (isSelected || isHome || hasMeetings) {
+        pinned.push(item)
+      } else if (inDistrict) {
+        regular.push(item)
+      }
+    }
+
+    if (viewport.zoom >= 1.85 || mapFilter !== 'all') {
+      return { singles: [...regular, ...pinned], clusters: [] as ClusterNode[] }
+    }
+
+    const radius = 24 / viewport.zoom
+    const radiusSq = radius * radius
+    const used = new Set<string>()
+    const nextClusters: ClusterNode[] = []
+    const nextSingles: ProjectedVillage[] = []
+
+    for (let i = 0; i < regular.length; i++) {
+      const seed = regular[i]
+      if (used.has(seed.village.id)) continue
+      used.add(seed.village.id)
+      const group: ProjectedVillage[] = [seed]
+      for (let j = i + 1; j < regular.length; j++) {
+        const cand = regular[j]
+        if (used.has(cand.village.id)) continue
+        const dx = cand.x - seed.x
+        const dy = cand.y - seed.y
+        if (dx * dx + dy * dy <= radiusSq) {
+          used.add(cand.village.id)
+          group.push(cand)
+        }
+      }
+      if (group.length === 1) {
+        nextSingles.push(seed)
+      } else {
+        const avgX = group.reduce((s, g) => s + g.x, 0) / group.length
+        const avgY = group.reduce((s, g) => s + g.y, 0) / group.length
+        const membersSum = group.reduce((s, g) => s + (villageCounts[g.village.id] ?? 0), 0)
+        const meetingsSum = group.reduce((s, g) => s + (meetingCounts[g.village.id] ?? 0), 0)
+        nextClusters.push({
+          id: `cluster_${seed.village.id}_${group.length}`,
+          x: avgX,
+          y: avgY,
+          villages: group,
+          membersSum,
+          meetingsSum,
+        })
+      }
+    }
+
+    return { singles: [...nextSingles, ...pinned], clusters: nextClusters }
+  }, [filteredVillages, selectedDistrict, selectedVillageId, homeVillageId, meetingCounts, villageCounts, viewport.zoom, mapFilter])
+
+  const vw = CRIMEA_SVG_WIDTH / viewport.zoom
+  const vh = CRIMEA_SVG_HEIGHT / viewport.zoom
+  const vbX = viewport.cx - vw / 2
+  const vbY = viewport.cy - vh / 2
+  const invScale = 1 / viewport.zoom
+
+  // Progressive collision-free village labels when zoomed in
+  const visibleLabels = useMemo(() => {
+    if (viewport.zoom < 1.85) return [] as Array<{ village: CrimeanVillage; x: number; y: number; text: string }>
+    const placed: Array<{ x1: number; y1: number; x2: number; y2: number }> = MAP_REFERENCE_CITIES.map((city) => {
+      const p = projectCrimeaCoords(city.lat, city.lng)
+      const cityText = pickLocalizedText(city.nameRu, city.nameCrh, i18n.language)
+      const cityW = cityText.length * 10 * invScale * 0.62
+      return {
+        x1: p.x - 4 * invScale,
+        x2: p.x + cityW + 10 * invScale,
+        y1: p.y - 12 * invScale,
+        y2: p.y + 8 * invScale,
+      }
+    })
+    const result: Array<{ village: CrimeanVillage; x: number; y: number; text: string }> = []
+    const fontSize = 10 * invScale
+
+    const ordered = [...singles].sort((a, b) => {
+      const score = (item: ProjectedVillage) =>
+        (item.village.id === selectedVillageId ? 100 : 0) +
+        (item.village.id === homeVillageId ? 50 : 0) +
+        (meetingCounts[item.village.id] ?? 0) * 10 +
+        (villageCounts[item.village.id] ?? 0)
+      return score(b) - score(a)
+    })
+
+    for (const item of ordered) {
+      if (item.village.id === selectedVillageId) continue
+      if (item.x < vbX || item.x > vbX + vw || item.y < vbY || item.y > vbY + vh) continue
+      const text = formatVillagePrimaryName(item.village, i18n.language)
+      const estW = text.length * fontSize * 0.56
+      const box = {
+        x1: item.x - estW / 2 - 2 * invScale,
+        x2: item.x + estW / 2 + 2 * invScale,
+        y1: item.y - 16 * invScale,
+        y2: item.y - 4 * invScale,
+      }
+      const collides = placed.some(
+        (p) => !(box.x2 < p.x1 || box.x1 > p.x2 || box.y2 < p.y1 || box.y1 > p.y2)
+      )
+      if (!collides && result.length < 18) {
+        placed.push(box)
+        result.push({ village: item.village, x: item.x, y: item.y, text })
+      }
+    }
+    return result
+  }, [viewport.zoom, singles, selectedVillageId, homeVillageId, meetingCounts, villageCounts, vbX, vbY, vw, vh, invScale, i18n.language])
 
   const selectedVillage = useMemo(
     () => CRIMEAN_VILLAGES.find((v) => v.id === selectedVillageId) ?? null,
     [selectedVillageId]
   )
-
+  const hoveredItem = useMemo(
+    () => (hoveredVillageId && hoveredVillageId !== selectedVillageId
+      ? projectedVillages.find((p) => p.village.id === hoveredVillageId) ?? null
+      : null),
+    [hoveredVillageId, selectedVillageId, projectedVillages]
+  )
   const selectedDistrictObj = selectedVillage ? getDistrictById(selectedVillage.districtId) : null
   const isHomeSelected = Boolean(selectedVillage && homeVillageId && selectedVillage.id === homeVillageId)
 
+  const handleZoom = (delta: number) => {
+    setViewport((prev) => clampViewport({ ...prev, zoom: prev.zoom * delta }))
+  }
+
+  const handleReset = () => {
+    setViewport(DEFAULT_VIEWPORT)
+  }
+
+  const handleWheel = (e: ReactWheelEvent<SVGSVGElement>) => {
+    if (!e.ctrlKey && !e.metaKey && viewport.zoom <= 1.01 && e.deltaY > 0) return
+    e.preventDefault()
+    const factor = e.deltaY < 0 ? 1.25 : 0.8
+    setViewport((prev) => clampViewport({ ...prev, zoom: prev.zoom * factor }))
+  }
+
+  const handlePointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (viewport.zoom <= 1.01 || e.button !== 0) return
+    const target = e.target as Element
+    if (target.closest('[data-map-marker="true"]')) return
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startCx: viewport.cx,
+      startCy: viewport.cy,
+      moved: false,
+    }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setIsDragging(true)
+  }
+
+  const handlePointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
+    const drag = dragRef.current
+    const svg = svgRef.current
+    if (!drag || !svg || drag.pointerId !== e.pointerId) return
+    const rect = svg.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return
+    const dx = e.clientX - drag.startX
+    const dy = e.clientY - drag.startY
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) drag.moved = true
+    const svgDx = (dx / rect.width) * vw
+    const svgDy = (dy / rect.height) * vh
+    setViewport((prev) => clampViewport({ ...prev, cx: drag.startCx - svgDx, cy: drag.startCy - svgDy }))
+  }
+
+  const handlePointerEnd = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (dragRef.current?.pointerId === e.pointerId) {
+      dragRef.current = null
+      setIsDragging(false)
+    }
+  }
+
+  // Approximate width of 50 km in SVG units (~350 km across Crimea width ~520 SVG units)
+  const scale50KmPx = Math.max(24, Math.min(96, Math.round(74 * viewport.zoom)))
+
+  const filterButtons: Array<{ id: MapFilterMode; label: string; count: number }> = [
+    { id: 'all', label: t('meetings.map_filter_all'), count: CRIMEAN_VILLAGES.length },
+    { id: 'meetings', label: t('meetings.map_filter_meetings'), count: withMeetingsCount },
+    { id: 'members', label: t('meetings.map_filter_members'), count: withMembersCount },
+  ]
+
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-      <div className="relative bg-gradient-to-b from-sky-50 to-cyan-50/70 p-2 sm:p-3">
+      {/* Compact stats + quick filters */}
+      <div className="px-3 pt-3 pb-2 border-b border-gray-100 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-600">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
+            <Filter className="w-3.5 h-3.5 text-emerald-600" />
+            {t('meetings.map_stats_summary', {
+              villages: CRIMEAN_VILLAGES.length,
+              members: totalMembers,
+              meetings: totalMeetings,
+            })}
+          </span>
+          <span className="text-gray-400 tabular-nums">{Math.round(viewport.zoom * 100)}%</span>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {filterButtons.map((btn) => (
+            <button
+              key={btn.id}
+              type="button"
+              onClick={() => setMapFilter(btn.id)}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                mapFilter === btn.id
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-emerald-50 hover:text-emerald-700'
+              }`}
+            >
+              {btn.label} ({btn.count})
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Interactive SVG Map */}
+      <div className="relative bg-gradient-to-b from-sky-100/80 via-cyan-50/70 to-sky-100/90 p-2 sm:p-3">
+        {/* Map controls */}
+        <div className="absolute right-3 top-3 z-10 flex flex-col gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleZoom(1.4)}
+            disabled={viewport.zoom >= MAX_ZOOM - 0.01}
+            aria-label={t('meetings.map_zoom_in')}
+            title={t('meetings.map_zoom_in')}
+            className="w-8 h-8 rounded-lg bg-white/95 border border-gray-200 shadow-sm flex items-center justify-center text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-40 transition-colors"
+          >
+            <ZoomIn className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleZoom(1 / 1.4)}
+            disabled={viewport.zoom <= MIN_ZOOM + 0.01}
+            aria-label={t('meetings.map_zoom_out')}
+            title={t('meetings.map_zoom_out')}
+            className="w-8 h-8 rounded-lg bg-white/95 border border-gray-200 shadow-sm flex items-center justify-center text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-40 transition-colors"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </button>
+          {homeProjected && (
+            <button
+              type="button"
+              onClick={() => {
+                onSelectVillage(homeProjected.village)
+                focusPoint(homeProjected.x, homeProjected.y, 2.6)
+              }}
+              aria-label={t('meetings.map_focus_home')}
+              title={t('meetings.map_focus_home')}
+              className="w-8 h-8 rounded-lg bg-amber-50/95 border border-amber-300 shadow-sm flex items-center justify-center text-amber-700 hover:bg-amber-100 transition-colors"
+            >
+              <Navigation className="w-4 h-4" />
+            </button>
+          )}
+          {viewport.zoom > 1.05 && (
+            <button
+              type="button"
+              onClick={handleReset}
+              aria-label={t('meetings.map_reset_zoom')}
+              title={t('meetings.map_reset_zoom')}
+              className="w-8 h-8 rounded-lg bg-white/95 border border-gray-200 shadow-sm flex items-center justify-center text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Mini compass */}
+        <div
+          aria-hidden="true"
+          className="absolute left-3 top-3 z-10 w-8 h-8 rounded-full bg-white/90 border border-sky-200 shadow-sm flex flex-col items-center justify-center text-[9px] font-bold text-emerald-800 pointer-events-none"
+        >
+          <span className="leading-none">▲</span>
+          <span className="leading-none">N</span>
+        </div>
+
+        {/* Scale bar */}
+        <div
+          aria-hidden="true"
+          className="absolute left-12 top-3 z-10 bg-white/85 px-1.5 py-0.5 rounded border border-sky-200/80 text-[9px] font-medium text-gray-600 pointer-events-none flex flex-col items-center gap-0.5"
+        >
+          <span>~50 {t('meetings.map_km')}</span>
+          <span
+            className="block h-1 border-x border-b border-emerald-700"
+            style={{ width: `${scale50KmPx}px` }}
+          />
+        </div>
+
         <svg
-          viewBox={`0 0 ${CRIMEA_SVG_WIDTH} ${CRIMEA_SVG_HEIGHT}`}
-          className="w-full h-auto block select-none"
+          ref={svgRef}
+          viewBox={`${vbX} ${vbY} ${vw} ${vh}`}
+          className={`w-full h-auto block select-none ${
+            viewport.zoom > 1.01 ? (isDragging ? 'cursor-grabbing touch-none' : 'cursor-grab touch-none') : ''
+          }`}
           role="img"
           aria-label={t('meetings.map_aria_label')}
+          onWheel={handleWheel}
+          onDoubleClick={(e) => {
+            const svg = svgRef.current
+            if (!svg) return
+            const rect = svg.getBoundingClientRect()
+            const targetX = vbX + ((e.clientX - rect.left) / rect.width) * vw
+            const targetY = vbY + ((e.clientY - rect.top) / rect.height) * vh
+            focusPoint(targetX, targetY, viewport.zoom < 2 ? 2.4 : Math.min(MAX_ZOOM, viewport.zoom * 1.5))
+          }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
         >
-          {/* Subtle gridlines */}
-          <g stroke="#bae6fd" strokeWidth="0.6" strokeDasharray="3 4" opacity="0.6">
+          {/* Coordinate grid */}
+          <g stroke="#bae6fd" strokeWidth={0.6 * invScale} strokeDasharray={`${3 * invScale} ${4 * invScale}`} opacity="0.65">
             <line x1="0" y1="100" x2={CRIMEA_SVG_WIDTH} y2="100" />
             <line x1="0" y1="200" x2={CRIMEA_SVG_WIDTH} y2="200" />
             <line x1="0" y1="300" x2={CRIMEA_SVG_WIDTH} y2="300" />
@@ -83,31 +531,57 @@ export default function CrimeaVillagesMap({
             <line x1="465" y1="0" x2="465" y2={CRIMEA_SVG_HEIGHT} />
           </g>
 
+          {/* Sea labels */}
+          <g pointerEvents="none" opacity="0.55">
+            <text
+              x="120"
+              y="338"
+              textAnchor="middle"
+              fontSize={11 * invScale}
+              fontStyle="italic"
+              fontWeight="600"
+              fill="#0369a1"
+            >
+              {t('meetings.map_black_sea')}
+            </text>
+            <text
+              x="445"
+              y="72"
+              textAnchor="middle"
+              fontSize={10 * invScale}
+              fontStyle="italic"
+              fontWeight="600"
+              fill="#0369a1"
+            >
+              {t('meetings.map_azov_sea')}
+            </text>
+          </g>
+
           {/* Crimea peninsula outline */}
           <path
             d={coastlinePath}
             fill="#f0fdf4"
             stroke="#10b981"
-            strokeWidth="2"
+            strokeWidth={2 * invScale}
             strokeLinejoin="round"
             className="drop-shadow-sm"
           />
 
-          {/* Subtle landmark labels */}
+          {/* Reference city landmarks */}
           {MAP_REFERENCE_CITIES.map((city) => {
             const p = projectCrimeaCoords(city.lat, city.lng)
             const label = pickLocalizedText(city.nameRu, city.nameCrh, i18n.language)
             return (
               <g key={city.id} pointerEvents="none">
-                <circle cx={p.x} cy={p.y} r="2.2" fill="#065f46" opacity="0.35" />
+                <circle cx={p.x} cy={p.y} r={2.2 * invScale} fill="#065f46" opacity="0.38" />
                 <text
-                  x={p.x + (city.dx ?? 0)}
-                  y={p.y + (city.dy ?? -7)}
+                  x={p.x + (city.dx ?? 0) * invScale}
+                  y={p.y + (city.dy ?? -7) * invScale}
                   textAnchor="middle"
-                  fontSize="9"
+                  fontSize={9 * invScale}
                   fontWeight="600"
                   fill="#065f46"
-                  opacity="0.58"
+                  opacity="0.62"
                 >
                   {label}
                 </text>
@@ -115,28 +589,77 @@ export default function CrimeaVillagesMap({
             )
           })}
 
-          {/* Village markers */}
-          {projectedVillages.map(({ village, point }) => {
+          {/* Clusters */}
+          {clusters.map((cluster) => {
+            const r = (cluster.villages.length >= 10 ? 11 : 9) * invScale
+            const hasActivity = cluster.meetingsSum > 0 || cluster.membersSum > 0
+            return (
+              <g
+                key={cluster.id}
+                data-map-marker="true"
+                transform={`translate(${cluster.x}, ${cluster.y})`}
+                onClick={() => focusPoint(cluster.x, cluster.y, Math.min(MAX_ZOOM, Math.max(2.1, viewport.zoom * 1.9)))}
+                role="button"
+                tabIndex={0}
+                aria-label={`${cluster.villages.length}`}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    focusPoint(cluster.x, cluster.y, Math.min(MAX_ZOOM, Math.max(2.1, viewport.zoom * 1.9)))
+                  }
+                }}
+                className="cursor-pointer focus:outline-none"
+              >
+                <circle r={r + 2.5 * invScale} fill={hasActivity ? '#10b981' : '#64748b'} opacity="0.2" />
+                <circle
+                  r={r}
+                  fill={hasActivity ? '#059669' : '#475569'}
+                  stroke="#ffffff"
+                  strokeWidth={1.6 * invScale}
+                />
+                <text
+                  y={3.2 * invScale}
+                  textAnchor="middle"
+                  fontSize={8.5 * invScale}
+                  fontWeight="700"
+                  fill="#ffffff"
+                  pointerEvents="none"
+                >
+                  {cluster.villages.length}
+                </text>
+              </g>
+            )
+          })}
+
+          {/* Individual village markers */}
+          {singles.map(({ village, x, y }) => {
             const inDistrict = selectedDistrict === 'all' || village.districtId === selectedDistrict
             const isSelected = village.id === selectedVillageId
             const isHome = village.id === homeVillageId
             const hasMeetings = (meetingCounts[village.id] ?? 0) > 0
+            const hasMembers = (villageCounts[village.id] ?? 0) > 0
 
-            const radius = isSelected ? 6.5 : isHome ? 5.5 : hasMeetings ? 5 : 3.2
+            const baseRadius = isSelected ? 7 : isHome ? 6 : hasMeetings ? 5.2 : hasMembers ? 4.2 : 3.4
+            const radius = baseRadius * invScale
             const fill = isSelected
               ? '#047857'
               : isHome
                 ? '#f59e0b'
                 : hasMeetings
                   ? '#10b981'
-                  : '#64748b'
-            const opacity = isSelected || isHome || hasMeetings ? 1 : inDistrict ? 0.65 : 0.16
+                  : hasMembers
+                    ? '#0284c7'
+                    : '#64748b'
+            const opacity = isSelected || isHome || hasMeetings || hasMembers ? 1 : inDistrict ? 0.72 : 0.18
 
             return (
               <g
                 key={village.id}
-                transform={`translate(${point.x}, ${point.y})`}
+                data-map-marker="true"
+                transform={`translate(${x}, ${y})`}
                 onClick={() => onSelectVillage(village)}
+                onMouseEnter={() => setHoveredVillageId(village.id)}
+                onMouseLeave={() => setHoveredVillageId((prev) => (prev === village.id ? null : prev))}
                 role="button"
                 tabIndex={0}
                 aria-label={formatVillageDisplayName(village, i18n.language)}
@@ -150,40 +673,83 @@ export default function CrimeaVillagesMap({
                 opacity={opacity}
               >
                 {hasMeetings && !isSelected && (
-                  <circle r={radius + 3.5} fill="#10b981" opacity="0.22" />
+                  <circle r={radius + 4 * invScale} fill="#10b981" opacity="0.24" />
                 )}
                 {isSelected && (
-                  <circle r={radius + 4} fill="#10b981" opacity="0.3" />
+                  <circle r={radius + 5 * invScale} fill="#10b981" opacity="0.32" />
                 )}
                 <circle
                   r={radius}
                   fill={fill}
                   stroke="#ffffff"
-                  strokeWidth={isSelected || isHome || hasMeetings ? 1.6 : 0.9}
+                  strokeWidth={(isSelected || isHome || hasMeetings ? 1.8 : 1) * invScale}
                 />
-                {/* Larger invisible touch target for mobile taps */}
-                <circle r="10" fill="transparent" />
+                <circle r={11 * invScale} fill="transparent" />
               </g>
             )
           })}
+
+          {/* Collision-free progressive labels when zoomed in */}
+          {visibleLabels.map(({ village, x, y, text }) => (
+            <text
+              key={`lbl_${village.id}`}
+              x={x}
+              y={y - 7 * invScale}
+              textAnchor="middle"
+              fontSize={9.5 * invScale}
+              fontWeight="600"
+              fill="#065f46"
+              stroke="#ffffff"
+              strokeWidth={2.5 * invScale}
+              paintOrder="stroke"
+              pointerEvents="none"
+              opacity="0.92"
+            >
+              {text}
+            </text>
+          ))}
+
+          {/* Desktop hover tooltip */}
+          {hoveredItem && (() => {
+            const text = formatVillagePrimaryName(hoveredItem.village, i18n.language)
+            const flipLeft = hoveredItem.x > vbX + vw - 110 * invScale
+            const lx = flipLeft ? hoveredItem.x - 9 * invScale : hoveredItem.x + 9 * invScale
+            const ly = hoveredItem.y < vbY + 26 * invScale ? hoveredItem.y + 16 * invScale : hoveredItem.y - 8 * invScale
+            return (
+              <text
+                x={lx}
+                y={ly}
+                textAnchor={flipLeft ? 'end' : 'start'}
+                fontSize={10 * invScale}
+                fontWeight="600"
+                fill="#0f172a"
+                stroke="#ffffff"
+                strokeWidth={3 * invScale}
+                paintOrder="stroke"
+                pointerEvents="none"
+              >
+                {text}
+              </text>
+            )
+          })()}
 
           {/* Selected village floating label */}
           {selectedVillage && (() => {
             const p = projectCrimeaCoords(selectedVillage.lat, selectedVillage.lng)
             const text = formatVillagePrimaryName(selectedVillage, i18n.language)
-            const flipLeft = p.x > CRIMEA_SVG_WIDTH - 140
-            const labelX = flipLeft ? p.x - 10 : p.x + 10
-            const labelY = p.y < 36 ? p.y + 18 : p.y - 10
+            const flipLeft = p.x > vbX + vw - 140 * invScale
+            const labelX = flipLeft ? p.x - 10 * invScale : p.x + 10 * invScale
+            const labelY = p.y < vbY + 34 * invScale ? p.y + 18 * invScale : p.y - 10 * invScale
             return (
               <text
                 x={labelX}
                 y={labelY}
                 textAnchor={flipLeft ? 'end' : 'start'}
-                fontSize="11"
+                fontSize={11.5 * invScale}
                 fontWeight="700"
                 fill="#064e3b"
                 stroke="#ffffff"
-                strokeWidth="3"
+                strokeWidth={3.5 * invScale}
                 paintOrder="stroke"
                 pointerEvents="none"
               >
@@ -194,10 +760,14 @@ export default function CrimeaVillagesMap({
         </svg>
 
         {/* Legend */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-2 pt-2 text-[11px] text-gray-600">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 px-2 pt-2 text-[11px] text-gray-600">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-slate-500 inline-block" />
             {t('meetings.map_legend_village')}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-sky-600 inline-block" />
+            {t('meetings.map_legend_members')}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-200 inline-block" />
@@ -227,11 +797,14 @@ export default function CrimeaVillagesMap({
                     </span>
                   )}
                 </div>
-                {selectedDistrictObj && (
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {formatDistrictName(selectedDistrictObj, i18n.language)}
-                  </p>
-                )}
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {[
+                    selectedVillage.historicalCrh,
+                    selectedDistrictObj ? formatDistrictName(selectedDistrictObj, i18n.language) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
               </div>
               <a
                 href={getYandexMapsVillageUrl(selectedVillage)}
@@ -244,7 +817,7 @@ export default function CrimeaVillagesMap({
               </a>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-xs text-gray-600">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
               <span className="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-100 px-2.5 py-1 rounded-lg">
                 <Users className="w-3.5 h-3.5 text-emerald-600" />
                 {t('meetings.villagers_count', { count: villageCounts[selectedVillage.id] ?? 0 })}
@@ -285,7 +858,7 @@ export default function CrimeaVillagesMap({
           </div>
         ) : (
           <p className="text-xs text-gray-500 text-center py-1">
-            {t('meetings.map_tap_hint')}
+            {t('meetings.map_tap_hint_v2')}
           </p>
         )}
       </div>

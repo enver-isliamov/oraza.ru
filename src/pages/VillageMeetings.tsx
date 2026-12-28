@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MapPin, Calendar, Plus, Bell, Users, ChevronRight, Search, Heart, Map, List, ExternalLink, Check, X, ShieldCheck, Camera } from 'lucide-react';
+import { MapPin, Calendar, Plus, Edit, Bell, Users, ChevronRight, Search, Heart, Map, List, ExternalLink, Check, X, ShieldCheck, Camera } from 'lucide-react';
 import { format } from 'date-fns';
 import { getDateFnsLocale } from '../lib/dateLocales';
 import { pickLocalizedText } from '../lib/crhTranslit';
@@ -63,6 +63,7 @@ function VillageMeetings() {
   const [submitting, setSubmitting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterChip, setFilterChip] = useState<FilterChip>('all');
+  const [homeBannerDismissed, setHomeBannerDismissed] = useState(false);
   const [directoryQuery, setDirectoryQuery] = useState('');
   const [selectedDistrict, setSelectedDistrict] = useState<CrimeaDistrictId | 'all'>('all');
   const [selectedMapVillageId, setSelectedMapVillageId] = useState<string | null>(
@@ -404,9 +405,11 @@ function VillageMeetings() {
                 setEditingWasVerified(Boolean(m.fund_verified));
                 setShowAdd(true);
               }}
+              title={t('common.edit')}
+              aria-label={t('common.edit')}
               className="p-2.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-colors"
             >
-              <Plus className="w-4 h-4 rotate-45" />
+              <Edit className="w-4 h-4" />
             </button>
           )}
           {!m.meeting_time && user && (
@@ -489,38 +492,37 @@ function VillageMeetings() {
 
       {activeTab === 'list' ? (
         <>
-          {/* My village card */}
-          {user && (
+          {/* My village prompt card — hidden once the user already picked a homeland village */}
+          {user && !homeVillageLabel && !homeBannerDismissed && (
             <div className="px-4 pt-3">
-              <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-3.5 flex items-start justify-between gap-3">
+              <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-3.5 flex items-start justify-between gap-2.5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-700">
                     <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
                     <span>{t('meetings.my_village_title')}</span>
                   </div>
-                  {homeVillageLabel ? (
-                    <>
-                      <p className="text-sm font-bold text-gray-900 mt-0.5 truncate">{homeVillageLabel}</p>
-                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-emerald-800 mt-0.5">
-                        {homeVillage && (
-                          <span>{t('meetings.villagers_count', { count: villageCounts[homeVillage.id] ?? 0 })}</span>
-                        )}
-                        <span>{t('meetings.village_meetings_count', { count: homeMeetingsCount })}</span>
-                      </div>
-                    </>
-                  ) : (
-                    <p className="text-xs text-emerald-900/80 mt-1">{t('meetings.my_village_empty')}</p>
-                  )}
+                  <p className="text-xs text-emerald-900/80 mt-1">{t('meetings.my_village_empty')}</p>
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowHomeVillagePicker(true)}
-                  className="bg-white border-emerald-200 text-emerald-700 hover:bg-emerald-100 flex-shrink-0 text-xs"
-                >
-                  {homeVillageLabel ? t('meetings.my_village_change') : t('meetings.my_village_choose')}
-                </Button>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowHomeVillagePicker(true)}
+                    className="bg-white border-emerald-200 text-emerald-700 hover:bg-emerald-100 text-xs"
+                  >
+                    {t('meetings.my_village_choose')}
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => setHomeBannerDismissed(true)}
+                    aria-label={t('common.close')}
+                    title={t('common.close')}
+                    className="p-1.5 rounded-lg text-emerald-600/70 hover:text-emerald-800 hover:bg-emerald-100 transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -570,7 +572,14 @@ function VillageMeetings() {
             <div className="flex gap-1.5 overflow-x-auto pb-1 hide-scrollbar">
               {([
                 { id: 'all' as FilterChip, label: t('meetings.filter_all'), icon: null, show: true },
-                { id: 'my_village' as FilterChip, label: t('meetings.filter_my_village'), icon: MapPin, show: Boolean(homeVillageLabel) },
+                {
+                  id: 'my_village' as FilterChip,
+                  label: homeVillage
+                    ? `${formatVillageDisplayName(homeVillage, i18n.language).split(' (')[0]} (${homeMeetingsCount})`
+                    : `${t('meetings.filter_my_village')} (${homeMeetingsCount})`,
+                  icon: MapPin,
+                  show: Boolean(homeVillageLabel),
+                },
                 { id: 'verified' as FilterChip, label: t('meetings.filter_verified'), icon: ShieldCheck, show: true },
                 { id: 'with_reports' as FilterChip, label: t('meetings.filter_with_reports'), icon: Camera, show: true },
               ] as const)

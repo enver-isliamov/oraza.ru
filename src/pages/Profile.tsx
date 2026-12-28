@@ -105,7 +105,7 @@ function Profile() {
     try {
       // Validate username: only letters, numbers and underscores, 3-20 chars
       if (newUsername && !/^[a-zA-Z0-9_]{3,20}$/.test(newUsername)) {
-        alert(t('profile.username_error'));
+        toast.error(t('profile.username_error'));
         return;
       }
 
@@ -119,7 +119,7 @@ function Profile() {
 
       if (error) {
         if (error.code === '23505') {
-          alert(t('profile.username_taken'));
+          toast.error(t('profile.username_taken'));
         } else {
           throw error;
         }
@@ -128,7 +128,7 @@ function Profile() {
       }
     } catch (error) {
       console.error('Error updating profile:', error);
-      alert(t('profile.error_update'));
+      toast.error(t('profile.error_update'));
     } finally {
       setSavingProfile(false);
     }

@@ -10,7 +10,7 @@ function Login() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { isAuthenticated, signInWithMagicLink, signInWithGoogle } = useAuth();
+  const { isAuthenticated, signInWithMagicLink, signInWithGoogle, signInWithYandex } = useAuth();
   const consentRef = useRef<HTMLLabelElement | null>(null);
   const [email, setEmail] = useState('');
   const [consentAccepted, setConsentAccepted] = useState(false);
@@ -29,6 +29,10 @@ function Login() {
       setError(authError);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    document.title = `${t('auth.title')} — ORAZA`;
+  }, [t]);
 
   const requireConsent = () => {
     if (consentAccepted) return true;
@@ -84,6 +88,30 @@ function Login() {
     }
   };
 
+  const handleYandex = async () => {
+    if (!requireConsent()) return;
+    setError('');
+    setLoading(true);
+    reachGoal('login_yandex_click');
+    try {
+      const { error } = await signInWithYandex();
+      if (error) {
+        const message =
+          error.message === 'yandex_not_configured'
+            ? t('auth.yandex_not_configured')
+            : error.message || t('auth.yandex_error');
+        setError(message);
+        toast.error(message);
+        setLoading(false);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : t('auth.yandex_error');
+      setError(message);
+      toast.error(message);
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <div className="bg-white px-4 py-4 border-b border-gray-200">
@@ -92,7 +120,7 @@ function Login() {
         </button>
       </div>
 
-      <div className="flex-1 flex items-center justify-center p-4">
+      <main className="flex-1 flex items-center justify-center p-4">
         <div className="w-full max-w-sm">
 
           <div className="text-center mb-8">
@@ -171,6 +199,19 @@ function Login() {
                 <span className="font-medium text-gray-800">{t('auth.google_button')}</span>
               </button>
 
+              {/* Yandex ID */}
+              <button onClick={handleYandex} disabled={loading}
+                className="w-full bg-[#1F1F1F] hover:bg-[#111111] text-white rounded-xl px-4 py-4 flex items-center justify-center gap-3 transition-colors shadow-sm disabled:opacity-60">
+                {loading ? (
+                  <Loader2 className="w-5 h-5 animate-spin text-white" />
+                ) : (
+                  <span className="w-5 h-5 rounded-full bg-[#FC3F1D] text-white text-xs font-extrabold flex items-center justify-center flex-shrink-0">
+                    Я
+                  </span>
+                )}
+                <span className="font-medium">{t('auth.yandex_button')}</span>
+              </button>
+
               <div className="flex items-center gap-4">
                 <div className="flex-1 h-px bg-gray-200" />
                 <span className="text-sm text-gray-400">{t('auth.or_email')}</span>
@@ -208,7 +249,7 @@ function Login() {
             </div>
           )}
         </div>
-      </div>
+      </main>
     </div>
   );
 }

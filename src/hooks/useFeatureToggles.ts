@@ -8,6 +8,7 @@ export type FeatureToggleKey =
   | 'rituals'
   | 'preModeration'
   | 'ramadan'
+  | 'masters'
 
 export type FeatureToggles = Record<FeatureToggleKey, boolean>
 
@@ -18,6 +19,7 @@ export const DEFAULT_FEATURE_TOGGLES: FeatureToggles = {
   rituals: true,
   preModeration: false,
   ramadan: true,
+  masters: true,
 }
 
 export const FEATURE_TOGGLES_SWR_KEY = 'app_settings_feature_toggles'
@@ -37,6 +39,7 @@ function mergeFeatureToggles(raw: unknown): FeatureToggles {
         ? src.preModeration
         : DEFAULT_FEATURE_TOGGLES.preModeration,
     ramadan: typeof src.ramadan === 'boolean' ? src.ramadan : DEFAULT_FEATURE_TOGGLES.ramadan,
+    masters: typeof src.masters === 'boolean' ? src.masters : DEFAULT_FEATURE_TOGGLES.masters,
   }
 }
 

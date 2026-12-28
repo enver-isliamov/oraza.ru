@@ -67,6 +67,8 @@ const AuthCallback = lazyWithRetry(() => import('./pages/AuthCallback'))
 const Support = lazyWithRetry(() => import('./pages/Support'))
 const PrivacyPolicy = lazyWithRetry(() => import('./pages/PrivacyPolicy'))
 const TermsOfUse = lazyWithRetry(() => import('./pages/TermsOfUse'))
+const MastersCatalog = lazyWithRetry(() => import('./pages/MastersCatalog'))
+const YandexCallback = lazyWithRetry(() => import('./pages/YandexCallback'))
 const Admin = lazyWithRetry(() => import('./pages/Admin'))
 const NotFound = lazyWithRetry(() => import('./pages/NotFound'))
 
@@ -118,8 +120,9 @@ export default function App() {
         )}
         <Suspense fallback={<PageLoader />}>
           <Routes>
-            <Route path="/login"         element={<Login />} />
-            <Route path="/auth/callback" element={<AuthCallback />} />
+            <Route path="/login"                element={<Login />} />
+            <Route path="/auth/callback"        element={<AuthCallback />} />
+            <Route path="/auth/yandex/callback" element={<YandexCallback />} />
             <Route path="/" element={<Layout />}>
               <Route index                    element={<Home />} />
               <Route path="prayer-times"      element={<PrayerTimes />} />
@@ -128,6 +131,7 @@ export default function App() {
               <Route path="ethno-calendar"    element={<EthnoCalendar />} />
               <Route path="rituals"           element={<Rituals />} />
               <Route path="rituals/:id"       element={<RitualDetail />} />
+              <Route path="masters"           element={<MastersCatalog />} />
               <Route path="micro-yardym"      element={<MicroYardym />} />
               <Route path="yardym/:id"        element={<YardymDetail />} />
               <Route path="micro-yardym/:id"  element={<YardymDetail />} />

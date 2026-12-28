@@ -14,6 +14,7 @@ type AuthContextValue = {
   isAuthenticated: boolean
   signInWithMagicLink: (email: string) => ReturnType<typeof supabase.auth.signInWithOtp>
   signInWithGoogle: () => ReturnType<typeof supabase.auth.signInWithOAuth>
+  signInWithYandex: () => Promise<{ error: Error | null }>
   signOut: () => Promise<void>
   refreshProfile: () => Promise<unknown> | void
 }
@@ -139,6 +140,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       options: { redirectTo: window.location.origin + '/auth/callback' },
     })
 
+  const signInWithYandex = async (): Promise<{ error: Error | null }> => {
+    try {
+      const nonceBytes = new Uint8Array(24)
+      crypto.getRandomValues(nonceBytes)
+      const nonce = Array.from(nonceBytes, (b) => b.toString(16).padStart(2, '0')).join('')
+      try {
+        sessionStorage.setItem('oraza_yandex_oauth_nonce', nonce)
+      } catch {
+        // Continue; callback will verify safely
+      }
+
+      const { data, error } = await supabase.functions.invoke('yandex-auth', {
+        body: { action: 'start', nonce },
+      })
+
+      if (error) {
+        let code = error.message || 'yandex_error'
+        const ctx = (error as { context?: Response }).context
+        if (ctx && typeof ctx.json === 'function') {
+          const parsed = (await ctx.json().catch(() => null)) as { error?: string } | null
+          if (parsed?.error) code = parsed.error
+        }
+        return { error: new Error(code) }
+      }
+
+      const authorizeUrl = (data as { authorize_url?: string } | null)?.authorize_url
+      if (!authorizeUrl || !authorizeUrl.startsWith('https://oauth.yandex.ru/')) {
+        return { error: new Error('yandex_error') }
+      }
+      window.location.assign(authorizeUrl)
+      return { error: null }
+    } catch (err) {
+      return { error: err instanceof Error ? err : new Error('yandex_error') }
+    }
+  }
+
   const signOut = async () => {
     const currentUserId = user?.id
     await supabase.auth.signOut()
@@ -167,6 +204,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: Boolean(session),
         signInWithMagicLink,
         signInWithGoogle,
+        signInWithYandex,
         signOut,
         refreshProfile,
       }}
