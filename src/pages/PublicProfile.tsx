@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, MapPin, Star, Shield, MessageCircle, Calendar } from 'lucide-react';
 import { supabase, Profile } from '../lib/supabase';
 import { useAuth } from '../hooks/useAuth';
+import { useSeoMeta } from '../hooks/useSeoMeta';
 import { ICON_MAP, BADGE_COLORS } from '../lib/constants';
 import { formatShortDate } from '../lib/dateLocales';
 import { formatVillageDisplayName, getVillageById } from '../data/villages';
@@ -15,6 +16,20 @@ export default function PublicProfile() {
   const { user } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const profileSeo = useMemo(
+    () =>
+      profile
+        ? {
+            title: `${profile.name || 'Участник'} — профиль | ORAZA`,
+            description: 'Профиль участника сообщества ORAZA.',
+            canonicalPath: `/user/${profile.id}`,
+            noIndex: true,
+          }
+        : null,
+    [profile]
+  );
+  useSeoMeta(profileSeo);
 
   useEffect(() => {
     if (!id) return;

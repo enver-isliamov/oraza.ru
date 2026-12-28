@@ -25,10 +25,19 @@ import { VerifiedFundBadge, PhotoReportBadge } from '../components/TrustBadges'
 import { formatVillageDisplayName, getVillageById } from '../data/villages'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSeoMeta } from '../hooks/useSeoMeta'
+import { STATIC_SEO_ROUTES } from '../lib/seo'
 
 export default function Home() {
   const navigate = useNavigate()
   const { t, i18n } = useTranslation()
+  const homeSeo = STATIC_SEO_ROUTES['/']
+  useSeoMeta({
+    title: homeSeo.title,
+    description: homeSeo.description,
+    canonicalPath: homeSeo.path,
+    ogImage: homeSeo.ogImage,
+  })
   const { user } = useAuth()
   const { featureToggles } = useFeatureToggles()
   const { upcoming } = useEthnoEvents()

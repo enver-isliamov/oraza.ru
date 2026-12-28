@@ -8,6 +8,8 @@ import {
 import { getDateFnsLocale } from '../lib/dateLocales';
 import { isCrhLanguage, pickLocalizedText } from '../lib/crhTranslit';
 import { useEthnoEvents } from '../hooks/useEthnoEvents';
+import { useSeoMeta } from '../hooks/useSeoMeta';
+import { STATIC_SEO_ROUTES } from '../lib/seo';
 import { EthnoEventRow } from '../lib/supabase';
 import SectionTabs from '../components/SectionTabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
@@ -15,6 +17,8 @@ import { Button } from '../components/ui/button';
 
 function EthnoCalendar() {
   const { t, i18n } = useTranslation();
+  const seo = STATIC_SEO_ROUTES['/ethno-calendar'];
+  useSeoMeta({ title: seo.title, description: seo.description, canonicalPath: seo.path, ogImage: seo.ogImage });
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedEvent, setSelectedEvent] = useState<EthnoEventRow | null>(null);
   const { events, loading, upcoming } = useEthnoEvents();

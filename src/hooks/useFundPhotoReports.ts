@@ -20,6 +20,45 @@ export function isSafeReportImageUrl(url?: string | null): boolean {
   }
 }
 
+export async function cleanupFundReportFiles(
+  targetType: 'meeting' | 'help_request',
+  targetId: string
+): Promise<void> {
+  try {
+    const { data, error } = await supabase
+      .from('fund_photo_reports')
+      .select('id, storage_path')
+      .eq('target_type', targetType)
+      .eq('target_id', targetId)
+
+    if (error || !data || data.length === 0) return
+
+    const paths = data
+      .map((row) => (typeof row.storage_path === 'string' ? row.storage_path.trim() : ''))
+      .filter(Boolean)
+
+    let storageRemovedOk = paths.length === 0
+    if (paths.length > 0) {
+      const { error: removeError } = await supabase.storage
+        .from(FUND_REPORTS_BUCKET)
+        .remove(paths)
+      storageRemovedOk = !removeError
+    }
+
+    if (storageRemovedOk) {
+      const ids = data.map((row) => row.id).filter(Boolean)
+      if (ids.length > 0) {
+        await supabase
+          .from('fund_photo_reports')
+          .delete()
+          .in('id', ids)
+      }
+    }
+  } catch {
+    // DB trigger queues any leftover storage paths if cleanup fails
+  }
+}
+
 export function useFundPhotoReports(targetType: 'meeting' | 'help_request', targetId?: string) {
   const swrKey = targetId ? `fund_photo_reports_${targetType}_${targetId}` : null
 

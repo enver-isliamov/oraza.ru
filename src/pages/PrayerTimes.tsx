@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
   ChevronLeft,
@@ -9,13 +9,18 @@ import {
   Compass,
   MapPin,
   Moon,
+  Share2,
   Sun,
   Sunrise,
   Sunset,
 } from 'lucide-react'
 import { format, addDays, subDays } from 'date-fns'
+import { toast } from 'sonner'
 import { getDateFnsLocale } from '../lib/dateLocales'
 import { pickLocalizedText } from '../lib/crhTranslit'
+import { CRIMEAN_CITIES, getCityById, resolveCity } from '../data/cities'
+import { buildCitySeoMeta, SITE_ORIGIN, STATIC_SEO_ROUTES } from '../lib/seo'
+import { useSeoMeta } from '../hooks/useSeoMeta'
 import {
   usePrayerTimesForDate,
   usePrayerCompletions,
@@ -43,11 +48,47 @@ type ActiveTab = 'schedule' | 'qibla'
 function PrayerTimes() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
+  const { cityId: routeCityId } = useParams<{ cityId?: string }>()
   const currentLocale = getDateFnsLocale(i18n.language)
 
   const { user } = useAuth()
   const { featureToggles } = useFeatureToggles()
-  const { city, selectPresetCity, detectGeolocation, detecting } = useSelectedCity()
+  const { city: storedCity, selectPresetCity, detectGeolocation, detecting } = useSelectedCity()
+
+  const normalizedRouteCityId = routeCityId?.trim().toLowerCase()
+  const routeCityOption = normalizedRouteCityId ? getCityById(normalizedRouteCityId) : undefined
+  const isInvalidRouteCity = Boolean(normalizedRouteCityId && !routeCityOption)
+
+  const city = useMemo(
+    () =>
+      routeCityOption
+        ? resolveCity({ type: 'preset', cityId: routeCityOption.id })
+        : storedCity,
+    [routeCityOption, storedCity]
+  )
+
+  useEffect(() => {
+    if (!routeCityOption) return
+    reachGoal('city_seo_page_viewed', { city: routeCityOption.id })
+    if (storedCity.id !== routeCityOption.id) {
+      selectPresetCity(routeCityOption.id)
+    }
+  }, [routeCityOption, selectPresetCity, storedCity.id])
+
+  const seoMeta = useMemo(() => {
+    if (routeCityOption) {
+      return buildCitySeoMeta(routeCityOption)
+    }
+    const base = STATIC_SEO_ROUTES['/prayer-times']
+    return {
+      title: base.title,
+      description: base.description,
+      canonicalPath: base.path,
+      ogImage: base.ogImage,
+    }
+  }, [routeCityOption])
+  useSeoMeta(seoMeta)
+
   const [dayKey, setDayKey] = useState<string | undefined>(undefined)
   const { todayDateStr, todayPrayers, tomorrowPrayers } = useTodayPrayers(city, dayKey)
 
@@ -101,11 +142,62 @@ function PrayerTimes() {
 
   const handleGoToday = () => setSelectedDate(dateKeyToMiddayDate(todayDateStr))
 
+  const handleSelectCity = useCallback(
+    (newCityId: string) => {
+      selectPresetCity(newCityId)
+      if (normalizedRouteCityId) {
+        navigate(`/prayer-times/${newCityId}`, { replace: true })
+      }
+    },
+    [navigate, normalizedRouteCityId, selectPresetCity]
+  )
+
+  const handleShareSchedule = async () => {
+    const sharePath = city.isGeolocation ? '/prayer-times' : `/prayer-times/${city.id}`
+    const shareUrl = `${SITE_ORIGIN}${sharePath}`
+    const dateLabel = format(selectedDate, 'd MMMM yyyy', { locale: currentLocale })
+    const summary = [
+      `${t('namaz.title')} — ${cityDisplayName} (${dateLabel})`,
+      `${t('namaz.fajr')}: ${prayers.fajr}`,
+      `${t('namaz.sunrise')}: ${prayers.sunrise}`,
+      `${t('namaz.dhuhr')}: ${prayers.dhuhr}`,
+      `${t('namaz.asr')}: ${prayers.asr}`,
+      `${t('namaz.maghrib')}: ${prayers.maghrib}`,
+      `${t('namaz.isha')}: ${prayers.isha}`,
+      shareUrl,
+    ].join('\n')
+
+    reachGoal('prayer_schedule_shared', { city: city.id })
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `${t('namaz.title')} — ${cityDisplayName}`,
+          text: summary,
+          url: shareUrl,
+        })
+        return
+      } catch {
+        // User canceled share sheet
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(summary)
+      toast.success(t('namaz.share_copied'))
+    } catch {
+      toast.error(t('common.error'))
+    }
+  }
+
   const handleTabChange = (tab: ActiveTab) => {
     setActiveTab(tab)
     if (tab === 'qibla') {
       reachGoal('qibla_opened', { city: city.id })
     }
+  }
+
+  if (isInvalidRouteCity) {
+    return <Navigate to="/prayer-times" replace />
   }
 
   const getPrayerIcon = (key: PrayerKey) => {
@@ -131,19 +223,30 @@ function PrayerTimes() {
     <div className="animate-fade-in min-h-screen bg-gray-50 pb-20">
       {/* Top city bar & tabs */}
       <div className="bg-white px-4 pt-3 pb-3 border-b border-gray-200 space-y-3">
-        <button
-          type="button"
-          onClick={() => setCityDialogOpen(true)}
-          className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 transition-colors"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <MapPin className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-            <span className="text-sm font-semibold text-gray-900 truncate">{cityDisplayName}</span>
-          </div>
-          <span className="text-xs font-semibold text-emerald-600 flex-shrink-0">
-            {t('namaz.change_city')}
-          </span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCityDialogOpen(true)}
+            className="flex-1 min-w-0 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 transition-colors"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <MapPin className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+              <span className="text-sm font-semibold text-gray-900 truncate">{cityDisplayName}</span>
+            </div>
+            <span className="text-xs font-semibold text-emerald-600 flex-shrink-0">
+              {t('namaz.change_city')}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={handleShareSchedule}
+            title={t('namaz.share')}
+            aria-label={t('namaz.share')}
+            className="h-[38px] w-[38px] flex-shrink-0 flex items-center justify-center rounded-xl bg-gray-50 hover:bg-emerald-50 border border-gray-200 text-gray-600 hover:text-emerald-700 transition-colors"
+          >
+            <Share2 className="w-4 h-4" />
+          </button>
+        </div>
 
         <div className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl">
           <button
@@ -351,6 +454,32 @@ function PrayerTimes() {
               </p>
             </div>
           </div>
+          <div className="px-4 pb-4">
+            <div className="bg-white border border-gray-100 rounded-xl p-4 shadow-sm">
+              <h3 className="text-sm font-semibold text-gray-800 mb-2.5">
+                {t('namaz.crimea_cities_links')}
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                {CRIMEAN_CITIES.map((c) => {
+                  const isActive = !city.isGeolocation && city.id === c.id
+                  return (
+                    <Link
+                      key={c.id}
+                      to={`/prayer-times/${c.id}`}
+                      onClick={() => selectPresetCity(c.id)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                        isActive
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200'
+                      }`}
+                    >
+                      {pickLocalizedText(c.nameRu, c.nameCrh, i18n.language)}
+                    </Link>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
         </>
       ) : (
         <div className="p-4">
@@ -362,7 +491,7 @@ function PrayerTimes() {
         open={cityDialogOpen}
         onOpenChange={setCityDialogOpen}
         selectedCity={city}
-        onSelectCity={selectPresetCity}
+        onSelectCity={handleSelectCity}
         onDetectGeolocation={detectGeolocation}
         detecting={detecting}
       />

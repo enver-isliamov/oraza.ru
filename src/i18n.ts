@@ -282,7 +282,10 @@ const ruTranslation = {
         "dhuhr_desc": "Полуденный намаз",
         "asr_desc": "Послеполуденный намаз",
         "maghrib_desc": "Вечерний намаз",
-        "isha_desc": "Ночной намаз"
+        "isha_desc": "Ночной намаз",
+        "share": "Поделиться расписанием",
+        "share_copied": "Расписание и ссылка скопированы",
+        "crimea_cities_links": "Намазы в городах Крыма"
       },
       "calendar": {
         "title": "Календарь",
@@ -396,6 +399,8 @@ const ruTranslation = {
         "time_not_set": "Точное время уточняется",
         "add_to_calendar": "Добавить в Google Календарь",
         "open_maps": "Открыть в Яндекс Картах",
+        "share": "Поделиться",
+        "link_copied": "Ссылка на встречу скопирована",
         "at_time": "в {{time}}",
         "new_comment_notification": "Новый комментарий к встрече",
         "new_comment_body": "В обсуждении встречи \"{{village}}\" появился новый комментарий",
@@ -1160,7 +1165,10 @@ const crhLatnTranslation = {
         "dhuhr_desc": "Öyle namazı",
         "asr_desc": "İkindi namazı",
         "maghrib_desc": "Aqşam namazı",
-        "isha_desc": "Yatsı namazı"
+        "isha_desc": "Yatsı namazı",
+        "share": "Cedvelni paylaşmaq",
+        "share_copied": "Cedvel ve bağlantı kopiyalandı",
+        "crimea_cities_links": "Qırım şeerlerinde namaz vaqıtları"
       },
       "calendar": {
         "title": "Taqvim",
@@ -1271,6 +1279,8 @@ const crhLatnTranslation = {
         "time_not_set": "Tam vaqıt belgilenecek",
         "add_to_calendar": "Google Taqvimine qoşmaq",
         "open_maps": "Yandex Haritalarında açmaq",
+        "share": "Paylaşmaq",
+        "link_copied": "Körüşüv bağlantısı kopiyalandı",
         "at_time": "saat {{time}}-da",
         "new_comment_notification": "Körüşüvge yañı tefsir",
         "new_comment_body": "\"{{village}}\" körüşüviniñ muzakeresinde yañı tefsir peyda oldı",

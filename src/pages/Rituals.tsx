@@ -3,12 +3,16 @@ import { useTranslation } from 'react-i18next';
 import { BookOpen } from 'lucide-react';
 import { useRituals } from '../hooks/useRituals';
 import { pickLocalizedText } from '../lib/crhTranslit';
+import { useSeoMeta } from '../hooks/useSeoMeta';
+import { STATIC_SEO_ROUTES } from '../lib/seo';
 import SectionTabs from '../components/SectionTabs';
 
 function Rituals() {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const { rituals, loading } = useRituals();
+  const seo = STATIC_SEO_ROUTES['/rituals'];
+  useSeoMeta({ title: seo.title, description: seo.description, canonicalPath: seo.path, ogImage: seo.ogImage });
 
   const getIcon = (iconName?: string) => {
     switch (iconName) {
