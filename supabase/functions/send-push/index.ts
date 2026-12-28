@@ -1,70 +1,139 @@
-import { serve } from "https://deno.land/std@0.177.0/http/server.ts"
-import webpush from "https://esm.sh/web-push@3.6.6"
+import webpush from 'npm:web-push@3.6.7'
 
-const PUBLIC_KEY = Deno.env.get('PUSH_PUBLIC_KEY')
-const PRIVATE_KEY = Deno.env.get('PUSH_PRIVATE_KEY')
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const INTERNAL_PATH_RE = /^\/[a-zA-Z0-9/_?=&%-]*$/
 
-webpush.setVapidDetails(
-  'mailto:support@oraza.ru',
-  PUBLIC_KEY,
-  PRIVATE_KEY
-)
+const encoder = new TextEncoder()
 
-serve(async (req) => {
+function jsonResponse(payload: Record<string, unknown>, status: number): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function timingSafeEqualStr(a: string | null, b: string | undefined): boolean {
+  if (!a || !b) return false
+  const aBytes = encoder.encode(a)
+  const bBytes = encoder.encode(b)
+  const maxLen = Math.max(aBytes.length, bBytes.length)
+  let diff = aBytes.length ^ bBytes.length
+  for (let i = 0; i < maxLen; i++) {
+    diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0)
+  }
+  return diff === 0
+}
+
+function extractInternalSecret(req: Request): string | null {
+  const headerSecret = req.headers.get('x-internal-secret')
+  if (headerSecret) return headerSecret
+
+  const authHeader = req.headers.get('authorization')
+  if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
+    return authHeader.slice(7).trim()
+  }
+  return null
+}
+
+function sanitizeInternalPath(link: unknown): string {
+  if (typeof link !== 'string') return '/'
+  if (!link.startsWith('/') || link.startsWith('//')) return '/'
+  return INTERNAL_PATH_RE.test(link) ? link : '/'
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed' }, 405)
+  }
+
+  const publicKey = Deno.env.get('PUSH_PUBLIC_KEY')
+  const privateKey = Deno.env.get('PUSH_PRIVATE_KEY')
+  const internalSecret = Deno.env.get('INTERNAL_FUNCTION_SECRET')
+  const supabaseUrl = Deno.env.get('SUPABASE_URL')
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  const vapidSubject = Deno.env.get('VAPID_SUBJECT') || 'mailto:support@oraza.ru'
+
+  if (!publicKey || !privateKey || !internalSecret || !supabaseUrl || !serviceRoleKey) {
+    console.error('Missing required environment configuration for send-push')
+    return jsonResponse({ error: 'Service misconfigured' }, 500)
+  }
+
+  if (!timingSafeEqualStr(extractInternalSecret(req), internalSecret)) {
+    return jsonResponse({ error: 'Unauthorized' }, 401)
+  }
+
+  let body: Record<string, any>
   try {
-    const { record } = await req.json()
-    
-    // record - это строка из таблицы user_notifications
-    const { user_id, title, body, link } = record
+    body = await req.json()
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON payload' }, 400)
+  }
 
-    // 1. Получаем подписки пользователя из БД
-    // Примечание: Здесь нужен Service Role Key для обхода RLS
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')
-    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-    
-    const fetchRes = await fetch(`${supabaseUrl}/rest/v1/push_subscriptions?user_id=eq.${user_id}&select=subscription`, {
-      headers: {
-        'apikey': supabaseKey,
-        'Authorization': `Bearer ${supabaseKey}`
-      }
-    })
-    
-    const subscriptions = await fetchRes.json()
+  const record = body?.record
+  const userId = record?.user_id
 
-    if (!subscriptions || subscriptions.length === 0) {
-      return new Response(JSON.stringify({ message: 'No subscriptions found' }), { status: 200 })
+  if (typeof userId !== 'string' || !UUID_RE.test(userId)) {
+    return jsonResponse({ error: 'Invalid record' }, 400)
+  }
+
+  const restHeaders = {
+    apikey: serviceRoleKey,
+    Authorization: `Bearer ${serviceRoleKey}`,
+  }
+
+  try {
+    webpush.setVapidDetails(vapidSubject, publicKey, privateKey)
+
+    const fetchUrl = `${supabaseUrl}/rest/v1/push_subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=subscription`
+    const fetchRes = await fetch(fetchUrl, { headers: restHeaders })
+
+    if (!fetchRes.ok) {
+      console.error('push_subscriptions lookup failed with status:', fetchRes.status)
+      return jsonResponse({ error: 'Subscription lookup failed' }, 500)
     }
 
-    // 2. Рассылаем уведомления
-    const payload = JSON.stringify({ title, body, url: link || '/' })
-    
-    const sendPromises = subscriptions.map((s: any) => 
-      webpush.sendNotification(s.subscription, payload).catch(async (err: any) => {
-        console.error('Error sending push:', err)
-        // Если подписка протухла (404 или 410), её стоит удалить
-        if (err.statusCode === 404 || err.statusCode === 410) {
-          console.log('Removing expired subscription:', s.subscription.endpoint)
-          await fetch(`${supabaseUrl}/rest/v1/push_subscriptions?subscription->>endpoint=eq.${s.subscription.endpoint}`, {
-            method: 'DELETE',
-            headers: {
-              'apikey': supabaseKey,
-              'Authorization': `Bearer ${supabaseKey}`
-            }
-          })
+    const subscriptions = await fetchRes.json()
+    if (!Array.isArray(subscriptions) || subscriptions.length === 0) {
+      return jsonResponse({ success: true, sent: 0, failed: 0 }, 200)
+    }
+
+    const payload = JSON.stringify({
+      title: String(record?.title || 'ORAZA').slice(0, 150),
+      body: String(record?.body || '').slice(0, 500),
+      url: sanitizeInternalPath(record?.link),
+    })
+
+    const results = await Promise.allSettled(
+      subscriptions.map(async (row: any) => {
+        const sub = row?.subscription
+        if (!sub || typeof sub.endpoint !== 'string') {
+          throw new Error('Malformed subscription')
+        }
+
+        try {
+          await webpush.sendNotification(sub, payload)
+        } catch (err: any) {
+          if (err?.statusCode === 404 || err?.statusCode === 410) {
+            const deleteUrl =
+              `${supabaseUrl}/rest/v1/push_subscriptions` +
+              `?user_id=eq.${encodeURIComponent(userId)}` +
+              `&subscription->>endpoint=eq.${encodeURIComponent(sub.endpoint)}`
+            await fetch(deleteUrl, {
+              method: 'DELETE',
+              headers: restHeaders,
+            })
+          }
+          throw err
         }
       })
     )
 
-    await Promise.all(sendPromises)
+    const sent = results.filter((r) => r.status === 'fulfilled').length
+    const failed = results.length - sent
 
-    return new Response(JSON.stringify({ success: true }), { 
-      headers: { "Content-Type": "application/json" },
-      status: 200 
-    })
+    return jsonResponse({ success: true, sent, failed }, 200)
   } catch (error) {
-    return new Response(JSON.stringify({ error: error.message }), { 
-      headers: { "Content-Type": "application/json" },
-      status: 400 
-    })
+    console.error('Error in send-push handler:', error instanceof Error ? error.message : 'unknown')
+    return jsonResponse({ error: 'Internal server error' }, 500)
   }
 })

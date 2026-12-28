@@ -66,11 +66,18 @@ export function useHelpRequests() {
     // Удаляем вычисляемые поля, которые нельзя обновлять в таблице
     const cleanUpdates = { ...updates } as any;
     delete cleanUpdates.responses_count;
+    delete cleanUpdates.photo_reports_count;
+    delete cleanUpdates.organizer_verified;
+    delete cleanUpdates.fund_verified;
+    delete cleanUpdates.fund_verified_by;
+    delete cleanUpdates.fund_verified_at;
+    delete cleanUpdates.fund_verification_note;
     delete cleanUpdates.created_at;
     delete cleanUpdates.updated_at;
     delete cleanUpdates.author;
-    
-    console.log('Updating help_request:', requestId, cleanUpdates);
+    delete cleanUpdates.attendees_count;
+    delete cleanUpdates.subscribers_count;
+    delete cleanUpdates.fund_progress;
     
     const { error } = await supabase.from('help_requests')
       .update(cleanUpdates)

@@ -1,44 +1,60 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Users, Shield, Settings, BarChart3, ChevronLeft, Edit, Trash2, Plus, X, Check, Save, BookOpen, ToggleRight, ChevronRight, ArrowUp, ArrowDown, Heart } from 'lucide-react'
+import { Users, Shield, Settings, BarChart3, ChevronLeft, Edit, Trash2, Plus, X, Check, Save, BookOpen, ToggleRight, ChevronRight, ArrowUp, ArrowDown, Heart, BadgeCheck, ShieldCheck, Camera } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
-import { useStore } from '../store/useStore'
-import useSWR from 'swr'
+import { useFeatureToggles, FeatureToggleKey } from '../hooks/useFeatureToggles'
+import AdminSupportTab from '../components/AdminSupportTab'
+import { ACTIVE_PATRONS_COUNT_SWR_KEY } from '../hooks/useSupportConfig'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../components/ui/dialog'
+import { Button } from '../components/ui/button'
+import { Textarea } from '../components/ui/textarea'
+import useSWR, { mutate } from 'swr'
 import { toast } from 'sonner'
 
-type Tab = 'stats' | 'users' | 'events' | 'help' | 'meetings' | 'rituals' | 'settings' | 'moderation'
-type UserRow = { id: string; name: string; avatar_url?: string; role: string; provider: string; created_at: string }
+type Tab = 'stats' | 'users' | 'events' | 'help' | 'meetings' | 'rituals' | 'support' | 'settings' | 'moderation'
+type UserRow = { id: string; name: string; username?: string | null; avatar_url?: string; role: string; provider?: string; created_at: string }
 type EventRow = { id: string; event_date: string; title: string; title_crh?: string; description?: string; description_crh?: string; type: string }
-type HelpRow  = { id: string; title: string; type: string; urgency: string; status: string; location: string; created_at: string; responses_count?: number; author_id?: string; cloudtips_url?: string }
-type MeetRow  = { id: string; village: string; organizer: string; meeting_date: string; status: string; attendees_count?: number; fund_cloudtips_url?: string; fund_goal?: number }
+type HelpRow  = { id: string; title: string; type: string; urgency: string; status: string; location: string; created_at: string; responses_count?: number; author_id?: string; cloudtips_url?: string; fund_verified?: boolean; fund_verification_note?: string | null; photo_reports_count?: number; organizer_verified?: boolean }
+type MeetRow  = { id: string; village: string; organizer: string; meeting_date: string; status: string; attendees_count?: number; fund_cloudtips_url?: string; fund_goal?: number; fund_verified?: boolean; fund_verification_note?: string | null; photo_reports_count?: number; organizer_verified?: boolean }
 type RitualRow = { id: string; title: string; title_crh?: string; subtitle?: string; subtitle_crh?: string; icon?: string; sort_order?: number }
 type RitualStepRow = { id: number; ritual_id: string; step_order: number; title: string; title_crh?: string; description?: string; description_crh?: string }
 type ReportRow = { id: string; reporter_id: string; target_type: string; target_id: string; reason: string; description?: string; status: string; created_at: string }
-type AuditLogRow = { id: string; admin_id: string; action: string; target_type: string; target_id: string; created_at: string; admin?: { name: string; email: string } }
+type AuditLogRow = { id: string; admin_id: string; action: string; target_type: string; target_id: string; created_at: string; admin?: { name: string; email?: string } }
 
-const fetcher = async (key: string) => {
+const fetcher = async (key: string): Promise<{ data: UserRow[] | null; count: number | null }> => {
   const [table, pageStr, limitStr] = key.split(':');
   const page = parseInt(pageStr, 10);
   const limit = parseInt(limitStr, 10);
   const from = (page - 1) * limit;
   const to = from + limit - 1;
 
+  if (table === 'profiles') {
+    const { data, count } = await supabase
+      .from('profiles')
+      .select('id, name, username, avatar_url, role, provider, created_at', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .range(from, to);
+
+    return { data: (data as UserRow[] | null) ?? null, count };
+  }
+
   const { data, count } = await supabase
     .from(table)
     .select('*', { count: 'exact' })
     .order('created_at', { ascending: false })
     .range(from, to);
-    
-  return { data, count };
+
+  return { data: (data as UserRow[] | null) ?? null, count };
 };
 
 export default function Admin() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { profile } = useAuth()
-  const { featureToggles, setFeatureToggle } = useStore()
+  const { user, profile } = useAuth()
+  const { featureToggles, setFeatureToggle } = useFeatureToggles()
+  const [savingToggle, setSavingToggle] = useState<FeatureToggleKey | null>(null)
   const isModerator = profile?.role === 'moderator'
   const [tab, setTab] = useState<Tab>(isModerator ? 'moderation' : 'stats')
   const [stats, setStats] = useState<Record<string, number>>({})
@@ -64,6 +80,99 @@ export default function Admin() {
     tab === 'users' && !isModerator ? `profiles:${usersPage}:${usersLimit}` : null,
     fetcher
   );
+  const [patronMap, setPatronMap] = useState<Record<string, { is_active: boolean; show_badge: boolean; tier_rub: number | null }>>({})
+  const [patronMapLoading, setPatronMapLoading] = useState(false)
+  const [patronMapLoadedKey, setPatronMapLoadedKey] = useState<string | null>(null)
+  const [editPatronActive, setEditPatronActive] = useState(false)
+  const [editPatronTier, setEditPatronTier] = useState('')
+  const [savingPatron, setSavingPatron] = useState(false)
+
+  const [verifiedMap, setVerifiedMap] = useState<Record<string, { is_verified: boolean; note: string | null }>>({})
+  const [verifiedMapLoading, setVerifiedMapLoading] = useState(false)
+  const [verifiedMapLoadedKey, setVerifiedMapLoadedKey] = useState<string | null>(null)
+  const [editOrgVerified, setEditOrgVerified] = useState(false)
+  const [editOrgNote, setEditOrgNote] = useState('')
+  const [savingOrgVerified, setSavingOrgVerified] = useState(false)
+
+  const [verifyFundTarget, setVerifyFundTarget] = useState<{
+    type: 'meeting' | 'help_request'
+    id: string
+    title: string
+    verified: boolean
+    note: string
+  } | null>(null)
+  const [savingFundVerify, setSavingFundVerify] = useState(false)
+
+  const currentUsersKey = usersData?.data?.map((u) => u.id).join(',') ?? ''
+  const patronDataReady = Boolean(currentUsersKey) && !patronMapLoading && patronMapLoadedKey === currentUsersKey
+  const verifiedDataReady = Boolean(currentUsersKey) && !verifiedMapLoading && verifiedMapLoadedKey === currentUsersKey
+
+  useEffect(() => {
+    const ids = usersData?.data?.map((u) => u.id) ?? []
+    if (tab !== 'users' || isModerator || ids.length === 0) {
+      setPatronMapLoading(false)
+      setVerifiedMapLoading(false)
+      return
+    }
+    const key = ids.join(',')
+    let cancelled = false
+    setPatronMapLoading(true)
+    setVerifiedMapLoading(true)
+    Promise.all([
+      supabase
+        .from('patron_memberships')
+        .select('user_id, is_active, show_badge, tier_rub')
+        .in('user_id', ids),
+      supabase
+        .from('verified_organizers')
+        .select('user_id, is_verified, note')
+        .in('user_id', ids),
+    ]).then(([patronRes, verifiedRes]) => {
+      if (cancelled) return
+      if (!patronRes.error && patronRes.data) {
+        const next: Record<string, { is_active: boolean; show_badge: boolean; tier_rub: number | null }> = {}
+        for (const row of patronRes.data as Array<{ user_id: string; is_active: boolean; show_badge: boolean; tier_rub: number | null }>) {
+          next[row.user_id] = {
+            is_active: Boolean(row.is_active),
+            show_badge: Boolean(row.show_badge),
+            tier_rub: typeof row.tier_rub === 'number' ? row.tier_rub : null,
+          }
+        }
+        setPatronMap(next)
+        setPatronMapLoadedKey(key)
+      }
+      if (!verifiedRes.error && verifiedRes.data) {
+        const nextV: Record<string, { is_verified: boolean; note: string | null }> = {}
+        for (const row of verifiedRes.data as Array<{ user_id: string; is_verified: boolean; note: string | null }>) {
+          nextV[row.user_id] = {
+            is_verified: Boolean(row.is_verified),
+            note: typeof row.note === 'string' ? row.note : null,
+          }
+        }
+        setVerifiedMap(nextV)
+        setVerifiedMapLoadedKey(key)
+      }
+      setPatronMapLoading(false)
+      setVerifiedMapLoading(false)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [tab, isModerator, usersData])
+
+  useEffect(() => {
+    if (!editUser || !patronDataReady) return
+    const currentPatron = patronMap[editUser.id]
+    setEditPatronActive(Boolean(currentPatron?.is_active))
+    setEditPatronTier(currentPatron?.tier_rub ? String(currentPatron.tier_rub) : '')
+  }, [editUser, patronDataReady, patronMap])
+
+  useEffect(() => {
+    if (!editUser || !verifiedDataReady) return
+    const currentVerified = verifiedMap[editUser.id]
+    setEditOrgVerified(Boolean(currentVerified?.is_verified))
+    setEditOrgNote(currentVerified?.note ?? '')
+  }, [editUser, verifiedDataReady, verifiedMap])
 
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string | number; type: 'event' | 'ritual' | 'step'; title: string } | null>(null)
 
@@ -87,14 +196,13 @@ export default function Admin() {
         if (data) setHelpReqs(data as HelpRow[])
         const { data: reportsData } = await supabase.from('reports').select('*').order('created_at', { ascending: false })
         if (reportsData) setReports(reportsData as ReportRow[])
-        const { data: auditData } = await supabase.from('audit_logs').select('*, admin:profiles!audit_logs_admin_id_fkey(name, email)').order('created_at', { ascending: false }).limit(50)
+        const { data: auditData } = await supabase.from('audit_logs').select('*, admin:profiles!audit_logs_admin_id_fkey(name)').order('created_at', { ascending: false }).limit(50)
         if (auditData) setAuditLogs(auditData as AuditLogRow[])
       }
       if (tabName === 'meetings') {
         // Используем VIEW meetings_with_stats для получения вычисляемых полей
         const { data, error } = await supabase.from('meetings_with_stats').select('*').order('meeting_date', { ascending: false })
-        console.log('DEBUG: Meetings from view:', data);
-        if (error) console.error('DEBUG: Fetch error:', error);
+        if (error) console.error('Error fetching meetings:', error);
         if (data) setMeetingList(data as MeetRow[])
       }
       if (tabName === 'rituals') {
@@ -123,6 +231,20 @@ export default function Admin() {
     if (error) console.error('Error logging audit:', error)
   }
 
+  const handleToggleFeature = async (id: FeatureToggleKey) => {
+    if (savingToggle) return
+    const nextValue = !featureToggles[id]
+    setSavingToggle(id)
+    const { error } = await setFeatureToggle(id, nextValue, user?.id)
+    setSavingToggle(null)
+    if (error) {
+      toast.error('Не удалось сохранить настройку')
+      return
+    }
+    await logAudit(nextValue ? 'enable_feature' : 'disable_feature', 'app_settings', id)
+    toast.success(t('admin.success_save'))
+  }
+
   const saveEvent = async () => {
     if (!editEvent) return
     if (editEvent.id) {
@@ -132,6 +254,7 @@ export default function Admin() {
       const { data } = await supabase.from('ethno_events').insert(editEvent).select().single()
       if (data) await logAudit('create', 'ethno_events', data.id)
     }
+    mutate('ethno_events')
     setEditEvent(null); loadTab('events'); toast.success(t('admin.success_save'))
   }
 
@@ -142,6 +265,7 @@ export default function Admin() {
       if (type === 'event') {
         await supabase.from('ethno_events').delete().eq('id', id)
         await logAudit('delete', 'ethno_events', String(id))
+        mutate('ethno_events')
         loadTab('events')
       } else if (type === 'ritual') {
         await supabase.from('rituals').delete().eq('id', id)
@@ -225,16 +349,8 @@ export default function Admin() {
 
   const updateUserRole = async (uid: string, role: string) => {
     if (isModerator) return
-    
-    // Try direct update first (in case RLS allows it)
-    let { error } = await supabase.from('profiles').update({ role }).eq('id', uid)
-    
-    // Fallback to RPC if direct update fails due to RLS
-    if (error) {
-      console.log('Direct update failed, trying RPC fallback...', error)
-      const { error: rpcError } = await supabase.rpc('set_user_role', { target_user_id: uid, new_role: role })
-      error = rpcError
-    }
+
+    const { error } = await supabase.rpc('set_user_role', { target_user_id: uid, new_role: role })
 
     if (error) {
       console.error('Error updating role:', error)
@@ -246,6 +362,107 @@ export default function Admin() {
       mutateUsers()
     }
     setEditUser(null); toast.success(t('admin.role_updated'))
+  }
+
+  const savePatronStatus = async (uid: string) => {
+    if (isModerator || savingPatron || !patronDataReady) return
+    const trimmedTier = editPatronTier.trim()
+    let parsedTier: number | null = null
+    if (trimmedTier !== '') {
+      const n = Number(trimmedTier)
+      if (!Number.isFinite(n) || n < 50 || n > 1000000) {
+        toast.error('Уровень поддержки должен быть от 50 до 1 000 000 ₽ или пустым')
+        return
+      }
+      parsedTier = Math.round(n)
+    }
+
+    setSavingPatron(true)
+    const { error } = await supabase.rpc('set_user_patron_status', {
+      target_user_id: uid,
+      p_is_active: editPatronActive,
+      p_tier_rub: parsedTier,
+    })
+    setSavingPatron(false)
+
+    if (error) {
+      toast.error('Не удалось обновить статус попечителя')
+      return
+    }
+
+    setPatronMap((prev) => ({
+      ...prev,
+      [uid]: {
+        is_active: editPatronActive,
+        show_badge: prev[uid]?.show_badge ?? true,
+        tier_rub: parsedTier,
+      },
+    }))
+    await logAudit(editPatronActive ? 'grant_patron' : 'revoke_patron', 'patron_memberships', uid)
+    await mutate(ACTIVE_PATRONS_COUNT_SWR_KEY)
+    toast.success(t('admin.patron_saved'))
+  }
+
+  const saveVerifiedOrganizer = async (uid: string) => {
+    if (savingOrgVerified || !verifiedDataReady) return
+    const trimmed = editOrgNote.trim()
+    setSavingOrgVerified(true)
+    const { error } = await supabase.rpc('set_user_verified_organizer', {
+      target_user_id: uid,
+      p_is_verified: editOrgVerified,
+      p_note: trimmed || null,
+    })
+    setSavingOrgVerified(false)
+    if (error) {
+      toast.error(t('admin.verified_org_error'))
+      return
+    }
+    setVerifiedMap((prev) => ({
+      ...prev,
+      [uid]: {
+        is_verified: editOrgVerified,
+        note: editOrgVerified ? (trimmed || null) : null,
+      },
+    }))
+    await logAudit(editOrgVerified ? 'verify_organizer' : 'unverify_organizer', 'verified_organizers', uid)
+    await mutate('meetings')
+    await mutate('help_requests')
+    toast.success(t('admin.verified_org_saved'))
+  }
+
+  const saveFundVerification = async () => {
+    if (!verifyFundTarget || savingFundVerify) return
+    const trimmed = verifyFundTarget.note.trim()
+    setSavingFundVerify(true)
+    const rpcName =
+      verifyFundTarget.type === 'meeting'
+        ? 'set_meeting_fund_verification'
+        : 'set_help_request_fund_verification'
+    const params =
+      verifyFundTarget.type === 'meeting'
+        ? { p_meeting_id: verifyFundTarget.id, p_verified: verifyFundTarget.verified, p_note: trimmed || null }
+        : { p_request_id: verifyFundTarget.id, p_verified: verifyFundTarget.verified, p_note: trimmed || null }
+    const { error } = await supabase.rpc(rpcName, params)
+    setSavingFundVerify(false)
+    if (error) {
+      toast.error(t('admin.verify_fund_error'))
+      return
+    }
+    await logAudit(
+      verifyFundTarget.verified ? 'verify_fund' : 'unverify_fund',
+      verifyFundTarget.type === 'meeting' ? 'meetings' : 'help_requests',
+      verifyFundTarget.id
+    )
+    if (verifyFundTarget.type === 'meeting') {
+      await mutate('meetings')
+      await mutate(`meeting_${verifyFundTarget.id}`)
+    } else {
+      await mutate('help_requests')
+      await mutate(`yardym_detail_${verifyFundTarget.id}`)
+    }
+    setVerifyFundTarget(null)
+    toast.success(t('admin.verify_fund_saved'))
+    loadTab(tab)
   }
 
   const closeHelpRequest = async (id: string) => {
@@ -262,6 +479,7 @@ export default function Admin() {
     { id: 'help'     as Tab, label: t('admin.yardym'),         icon: Shield,    show: true },
     { id: 'meetings' as Tab, label: t('admin.meetings'),       icon: Settings,  show: true },
     { id: 'rituals'  as Tab, label: t('admin.rituals'),        icon: BookOpen,  show: true },
+    { id: 'support'  as Tab, label: t('admin.support'),        icon: Heart,     show: !isModerator },
     { id: 'settings' as Tab, label: t('admin.settings'),     icon: ToggleRight, show: !isModerator },
   ]
   const tabs = allTabs.filter(t => t.show)
@@ -276,7 +494,7 @@ export default function Admin() {
   ]
 
   return (
-    <div className="animate-fade-in min-h-screen bg-gray-50">
+    <div className="animate-fade-in min-h-screen bg-gray-50 ym-hide-content">
       <div className="bg-white px-4 py-4 border-b border-gray-200">
         <button onClick={() => navigate('/sections')} className="flex items-center gap-2 text-gray-600 mb-2">
           <ChevronLeft className="w-5 h-5" /><span>{t('admin.sections')}</span>
@@ -315,7 +533,7 @@ export default function Admin() {
         {/* STATS */}
         {!loading && tab === 'stats' && (
           <div>
-            <div className="grid grid-cols-2 gap-3 mb-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
               {statCards.map(({ key, label, color, bg }) => (
                 <div key={key} className={`${bg} rounded-xl p-4 border border-white`}>
                   <div className={`text-3xl font-bold ${color}`}>{stats[key] ?? '—'}</div>
@@ -326,8 +544,24 @@ export default function Admin() {
             <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
               <p className="text-sm text-emerald-700">
                 {t('admin.supabase_realtime')}{' '}
-                <a href="https://supabase.com/dashboard/project/cksqnhldbrvbmdwtjefq"
-                  target="_blank" rel="noreferrer" className="font-medium underline">Dashboard →</a>
+                <a
+                  href={(() => {
+                    try {
+                      const host = new URL(import.meta.env.VITE_SUPABASE_URL).hostname
+                      const match = host.match(/^([a-z0-9-]+)\.supabase\.co$/i)
+                      return match
+                        ? `https://supabase.com/dashboard/project/${match[1]}`
+                        : 'https://supabase.com/dashboard'
+                    } catch {
+                      return 'https://supabase.com/dashboard'
+                    }
+                  })()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium underline"
+                >
+                  Dashboard →
+                </a>
               </p>
             </div>
           </div>
@@ -340,31 +574,56 @@ export default function Admin() {
               <div className="text-center py-4 text-gray-500">{t('admin.loading')}</div>
             ) : (
               <>
-                {usersData.data?.map(u => (
-                  <div key={u.id} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center font-semibold text-purple-600">
-                          {u.name?.[0]?.toUpperCase() ?? '?'}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {usersData.data?.map(u => (
+                    <div key={u.id} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center font-semibold text-purple-600 flex-shrink-0">
+                            {u.name?.[0]?.toUpperCase() ?? '?'}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-gray-800 truncate">{u.name || t('admin.no_name')}</p>
+                            <p className="text-xs text-gray-400 truncate">{u.provider} · {new Date(u.created_at).toLocaleDateString('ru-RU')}</p>
+                          </div>
                         </div>
-                        <div>
-                          <p className="font-semibold text-gray-800">{u.name || t('admin.no_name')}</p>
-                          <p className="text-xs text-gray-400">{u.provider} · {new Date(u.created_at).toLocaleDateString('ru-RU')}</p>
+                        <div className="flex items-center gap-2 flex-shrink-0 flex-wrap justify-end">
+                          {verifiedMap[u.id]?.is_verified && (
+                            <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+                              <BadgeCheck className="w-3 h-3" />
+                              {t('admin.verified_org_badge')}
+                            </span>
+                          )}
+                          {patronMap[u.id]?.is_active && (
+                            <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                              <Heart className="w-3 h-3" />
+                              Попечитель
+                            </span>
+                          )}
+                          <span className={`text-xs px-2 py-0.5 rounded-full ${
+                            u.role === 'admin' ? 'bg-purple-100 text-purple-700'
+                              : u.role === 'moderator' ? 'bg-blue-100 text-blue-700'
+                              : 'bg-gray-100 text-gray-600'
+                          }`}>{u.role === 'admin' ? t('admin.role_admin') : u.role === 'moderator' ? t('admin.role_moderator') : t('admin.role_user')}</span>
+                          <button
+                            onClick={() => {
+                              const currentPatron = patronMap[u.id]
+                              setEditPatronActive(Boolean(currentPatron?.is_active))
+                              setEditPatronTier(currentPatron?.tier_rub ? String(currentPatron.tier_rub) : '')
+                              const currentVerified = verifiedMap[u.id]
+                              setEditOrgVerified(Boolean(currentVerified?.is_verified))
+                              setEditOrgNote(currentVerified?.note ?? '')
+                              setEditUser(u as UserRow)
+                            }}
+                            className="p-1.5 hover:bg-gray-100 rounded-lg"
+                          >
+                            <Edit className="w-4 h-4 text-gray-400" />
+                          </button>
                         </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className={`text-xs px-2 py-0.5 rounded-full ${
-                          u.role === 'admin' ? 'bg-purple-100 text-purple-700'
-                            : u.role === 'moderator' ? 'bg-blue-100 text-blue-700'
-                            : 'bg-gray-100 text-gray-600'
-                        }`}>{u.role === 'admin' ? t('admin.role_admin') : u.role === 'moderator' ? t('admin.role_moderator') : t('admin.role_user')}</span>
-                        <button onClick={() => setEditUser(u as UserRow)} className="p-1.5 hover:bg-gray-100 rounded-lg">
-                          <Edit className="w-4 h-4 text-gray-400" />
-                        </button>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
                 
                 {/* Pagination Controls */}
                 {usersData.count && usersData.count > usersLimit && (
@@ -409,6 +668,30 @@ export default function Admin() {
                         <span className="text-xs px-2 py-0.5 rounded-full ml-2 flex-shrink-0 bg-amber-100 text-amber-700">{t('admin.on_moderation')}</span>
                       </div>
                       <p className="text-sm text-gray-500 mb-3">{r.location}</p>
+                      <div className="flex flex-wrap items-center gap-1.5 mb-3">
+                        {r.fund_verified && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                            <ShieldCheck className="w-3 h-3" />
+                            {t('admin.fund_verified_badge')}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVerifyFundTarget({
+                              type: 'help_request',
+                              id: r.id,
+                              title: r.title,
+                              verified: Boolean(r.fund_verified),
+                              note: r.fund_verification_note ?? '',
+                            })
+                          }
+                          className="text-xs px-2.5 py-1 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 inline-flex items-center gap-1"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          {r.fund_verified ? t('admin.fund_verified_badge') : t('admin.verify_fund_button')}
+                        </button>
+                      </div>
                       <div className="flex items-center gap-2">
                         <button onClick={async () => {
                           await supabase.from('help_requests').update({ status: 'active' }).eq('id', r.id)
@@ -531,7 +814,7 @@ export default function Admin() {
               className="flex items-center gap-2 bg-emerald-500 text-white px-4 py-2.5 rounded-xl text-sm font-medium mb-4 hover:bg-emerald-600">
               <Plus className="w-4 h-4" />{t('admin.add_event')}
             </button>
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {events.map(e => (
                 <div key={e.id} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
                   <div className="flex items-start justify-between">
@@ -562,7 +845,7 @@ export default function Admin() {
 
         {/* HELP */}
         {!loading && tab === 'help' && (
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {helpReqs.map(r => (
               <div key={r.id} className={`rounded-xl p-4 shadow-sm border ${r.urgency === 'urgent' ? 'bg-rose-50 border-rose-200' : 'bg-white border-gray-100'}`}>
                 <div className="flex items-start justify-between mb-1">
@@ -572,14 +855,50 @@ export default function Admin() {
                   </span>
                 </div>
                 <p className="text-sm text-gray-500">{r.location}</p>
-                <div className="flex items-center justify-between mt-2">
-                  <span className="text-xs text-gray-400">{t('admin.responses')}: {r.responses_count ?? 0}</span>
-                  {r.status === 'active' && (
-                    <button onClick={() => closeHelpRequest(r.id)}
-                      className="text-xs text-gray-500 border border-gray-200 px-3 py-1 rounded-lg hover:bg-gray-50">
-                      {t('admin.close')}
-                    </button>
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {r.fund_verified && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                      <ShieldCheck className="w-3 h-3" />
+                      {t('admin.fund_verified_badge')}
+                    </span>
                   )}
+                  {(r.photo_reports_count ?? 0) > 0 && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">
+                      <Camera className="w-3 h-3" />
+                      {r.photo_reports_count}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-2 mt-2 flex-wrap">
+                  <span className="text-xs text-gray-400">{t('admin.responses')}: {r.responses_count ?? 0}</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setVerifyFundTarget({
+                          type: 'help_request',
+                          id: r.id,
+                          title: r.title,
+                          verified: Boolean(r.fund_verified),
+                          note: r.fund_verification_note ?? '',
+                        })
+                      }
+                      className={`text-xs px-2.5 py-1 rounded-lg border inline-flex items-center gap-1 ${
+                        r.fund_verified
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                          : 'text-gray-600 border-gray-200 hover:bg-gray-50'
+                      }`}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      {r.fund_verified ? t('admin.fund_verified_badge') : t('admin.verify_fund_button')}
+                    </button>
+                    {r.status === 'active' && (
+                      <button onClick={() => closeHelpRequest(r.id)}
+                        className="text-xs text-gray-500 border border-gray-200 px-3 py-1 rounded-lg hover:bg-gray-50">
+                        {t('admin.close')}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
@@ -588,7 +907,7 @@ export default function Admin() {
 
         {/* MEETINGS */}
         {!loading && tab === 'meetings' && (
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {meetingList.map(m => (
               <div key={m.id} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 cursor-pointer hover:border-emerald-200"
                 onClick={() => navigate(`/meetings/${m.id}`)}>
@@ -596,12 +915,26 @@ export default function Admin() {
                   <div className="flex-1 min-w-0">
                     <p className="font-semibold text-gray-800 truncate">{m.village}</p>
                     <p className="text-sm text-gray-500">{m.organizer} · {new Date(m.meeting_date).toLocaleDateString('ru-RU')}</p>
-                    {m.fund_cloudtips_url && (
-                      <div className="mt-1.5 flex items-center gap-1 text-[10px] font-medium text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded w-fit">
-                        <Heart className="w-2.5 h-2.5 fill-rose-600" />
-                        <span>CloudTips: {m.fund_cloudtips_url.slice(0, 20)}...</span>
-                      </div>
-                    )}
+                    <div className="flex flex-wrap gap-1.5 mt-1.5">
+                      {m.fund_cloudtips_url && (
+                        <div className="flex items-center gap-1 text-[10px] font-medium text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded w-fit">
+                          <Heart className="w-2.5 h-2.5 fill-rose-600" />
+                          <span>CloudTips: {m.fund_cloudtips_url.slice(0, 20)}...</span>
+                        </div>
+                      )}
+                      {m.fund_verified && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                          <ShieldCheck className="w-3 h-3" />
+                          {t('admin.fund_verified_badge')}
+                        </span>
+                      )}
+                      {(m.photo_reports_count ?? 0) > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">
+                          <Camera className="w-3 h-3" />
+                          {m.photo_reports_count}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div className="text-right ml-2 flex-shrink-0">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${m.status === 'upcoming' ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-500'}`}>
@@ -609,6 +942,29 @@ export default function Admin() {
                     </span>
                     <p className="text-xs text-gray-400 mt-0.5">{m.attendees_count ?? 0} {t('admin.people')}</p>
                   </div>
+                </div>
+                <div className="mt-2 pt-2 border-t border-gray-50 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setVerifyFundTarget({
+                        type: 'meeting',
+                        id: m.id,
+                        title: m.village,
+                        verified: Boolean(m.fund_verified),
+                        note: m.fund_verification_note ?? '',
+                      })
+                    }}
+                    className={`text-xs px-2.5 py-1 rounded-lg border inline-flex items-center gap-1 ${
+                      m.fund_verified
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                        : 'text-gray-600 border-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    {m.fund_verified ? t('admin.fund_verified_badge') : t('admin.verify_fund_button')}
+                  </button>
                 </div>
               </div>
             ))}
@@ -708,6 +1064,11 @@ export default function Admin() {
           </div>
         )}
 
+        {/* SUPPORT & PATRONS CLUB */}
+        {!loading && tab === 'support' && !isModerator && (
+          <AdminSupportTab userId={user?.id} logAudit={logAudit} />
+        )}
+
         {/* SETTINGS / FEATURE TOGGLES */}
         {!loading && tab === 'settings' && (
           <div className="space-y-4">
@@ -722,13 +1083,15 @@ export default function Admin() {
                   { id: 'yardym', label: 'Микро-Ярдым' },
                   { id: 'calendar', label: 'Этно-календарь' },
                   { id: 'rituals', label: 'Обряды' },
+                  { id: 'ramadan', label: 'Рамазан-режим' },
                   { id: 'preModeration', label: 'Премодерация Ярдым' }
                 ] as const).map(({ id, label }) => (
                   <div key={id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
                     <span className="text-gray-700 font-medium">{label}</span>
                     <button
-                      onClick={() => setFeatureToggle(id, !featureToggles[id])}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                      onClick={() => handleToggleFeature(id)}
+                      disabled={savingToggle === id}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-60 ${
                         featureToggles[id] ? 'bg-emerald-500' : 'bg-gray-200'
                       }`}
                     >
@@ -822,7 +1185,7 @@ export default function Admin() {
       {/* Edit User Role Modal */}
       {editUser && (
         <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center modal-overlay" onClick={() => setEditUser(null)}>
-          <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 animate-slide-up" onClick={e => e.stopPropagation()}>
+          <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 animate-slide-up max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-bold text-gray-800">{t('admin.edit_role')}</h2>
               <button onClick={() => setEditUser(null)}><X className="w-6 h-6 text-gray-400" /></button>
@@ -838,6 +1201,82 @@ export default function Admin() {
                   {editUser.role === role && <Check className="w-5 h-5" />}
                 </button>
               ))}
+            </div>
+            <div className="mt-5 pt-4 border-t border-gray-100 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-gray-800">{t('admin.patron_section_title')}</span>
+                <label className={`inline-flex items-center gap-2 text-xs text-gray-600 ${patronDataReady ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'}`}>
+                  <input
+                    type="checkbox"
+                    disabled={!patronDataReady || savingPatron}
+                    checked={editPatronActive}
+                    onChange={(e) => setEditPatronActive(e.target.checked)}
+                    className="w-4 h-4 accent-amber-600"
+                  />
+                  <span>{t('admin.patron_active_label')}</span>
+                </label>
+              </div>
+              {!patronDataReady && (
+                <p className="text-xs text-gray-500">Загрузка статуса…</p>
+              )}
+              <input
+                type="number"
+                min={50}
+                max={1000000}
+                disabled={!patronDataReady || savingPatron}
+                value={editPatronTier}
+                onChange={(e) => setEditPatronTier(e.target.value)}
+                placeholder={t('admin.patron_tier_placeholder')}
+                className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 outline-none disabled:bg-gray-50 disabled:opacity-60"
+              />
+              {patronDataReady && patronMap[editUser.id]?.is_active && !patronMap[editUser.id]?.show_badge && (
+                <p className="text-[11px] text-gray-500">
+                  Участник скрыл публичный бейдж (анонимная садака).
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={!patronDataReady || savingPatron}
+                onClick={() => savePatronStatus(editUser.id)}
+                className="w-full py-2.5 bg-amber-600 text-white rounded-xl text-sm font-semibold hover:bg-amber-700 disabled:opacity-60"
+              >
+                {!patronDataReady ? 'Загрузка статуса…' : savingPatron ? 'Сохранение...' : t('admin.save')}
+              </button>
+            </div>
+            <div className="mt-5 pt-4 border-t border-gray-100 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-gray-800">{t('admin.verified_org_section')}</span>
+                <label className={`inline-flex items-center gap-2 text-xs text-gray-600 ${verifiedDataReady ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'}`}>
+                  <input
+                    type="checkbox"
+                    disabled={!verifiedDataReady || savingOrgVerified}
+                    checked={editOrgVerified}
+                    onChange={(e) => setEditOrgVerified(e.target.checked)}
+                    className="w-4 h-4 accent-sky-600"
+                  />
+                  <span>{t('admin.verified_org_label')}</span>
+                </label>
+              </div>
+              {!verifiedDataReady && (
+                <p className="text-xs text-gray-500">Загрузка статуса…</p>
+              )}
+              <Textarea
+                rows={2}
+                maxLength={300}
+                disabled={!verifiedDataReady || savingOrgVerified}
+                value={editOrgNote}
+                onChange={(e) => setEditOrgNote(e.target.value)}
+                placeholder={t('admin.verified_org_note_placeholder')}
+                className="resize-none text-sm"
+              />
+              <button
+                type="button"
+                disabled={!verifiedDataReady || savingOrgVerified}
+                onClick={() => saveVerifiedOrganizer(editUser.id)}
+                className="w-full py-2.5 bg-sky-600 text-white rounded-xl text-sm font-semibold hover:bg-sky-700 disabled:opacity-60"
+              >
+                {!verifiedDataReady ? 'Загрузка статуса…' : savingOrgVerified ? 'Сохранение...' : t('admin.save')}
+              </button>
             </div>
           </div>
         </div>
@@ -939,6 +1378,54 @@ export default function Admin() {
           </div>
         </div>
       )}
+
+      {/* Verify Fundraiser Dialog */}
+      <Dialog open={Boolean(verifyFundTarget)} onOpenChange={(open) => !open && setVerifyFundTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('admin.verify_fund_title')}</DialogTitle>
+          </DialogHeader>
+          {verifyFundTarget && (
+            <div className="space-y-4 py-1">
+              <p className="text-sm font-medium text-gray-800">{verifyFundTarget.title}</p>
+              <label className="flex items-center gap-2.5 text-sm text-gray-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={verifyFundTarget.verified}
+                  onChange={(e) =>
+                    setVerifyFundTarget((prev) =>
+                      prev ? { ...prev, verified: e.target.checked } : prev
+                    )
+                  }
+                  className="w-4 h-4 accent-emerald-600"
+                />
+                <span>{t('admin.verify_fund_label')}</span>
+              </label>
+              <Textarea
+                rows={3}
+                maxLength={300}
+                value={verifyFundTarget.note}
+                onChange={(e) =>
+                  setVerifyFundTarget((prev) =>
+                    prev ? { ...prev, note: e.target.value } : prev
+                  )
+                }
+                placeholder={t('admin.verify_fund_note_placeholder')}
+                className="resize-none text-sm"
+              />
+              <p className="text-xs text-gray-500">{t('admin.verify_fund_reset_hint')}</p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setVerifyFundTarget(null)}>
+              {t('admin.cancel')}
+            </Button>
+            <Button type="button" disabled={savingFundVerify} onClick={saveFundVerification}>
+              {savingFundVerify ? '...' : t('admin.save')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

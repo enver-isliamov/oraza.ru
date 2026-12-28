@@ -1,226 +1,80 @@
-# 📱 ORAZA - Пошаговая инструкция по деплою на Vercel (для новичков)
+# ORAZA — инструкция по развёртыванию
 
-## Что вам понадобится
-
-1. **GitHub аккаунт** - для хранения кода (бесплатно)
-2. **Vercel аккаунт** - для деплоя (бесплатно)
-3. **Браузер** - Chrome, Firefox, Safari (всё делаем через веб!)
+Актуальное руководство по деплою приложения [`https://oraza.ru`](https://oraza.ru) на **Vercel** + **Supabase** с автоматизацией миграций и Edge Functions через **GitHub Actions**.
 
 ---
 
-## ШАГ 1: Создание GitHub репозитория (хранилище кода)
+## 1. Деплой фронтенда на Vercel
 
-### 1.1 Зарегистрируйтесь на GitHub
-1. Откройте https://github.com
-2. Нажмите "Sign up" (зарегистрироваться)
-3. Введите email, пароль, имя пользователя
-4. Подтвердите email
+1. Импортируйте репозиторий в Vercel.
+2. Параметры сборки:
+   - **Framework Preset:** `Vite`
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+3. Подключите основной домен: `https://oraza.ru`.
+4. Настройте переменные окружения (**Project Settings → Environment Variables**), ориентируясь на [`.env.example`](.env.example):
 
-### 1.2 Создайте новый репозиторий
-1. Войдите в GitHub
-2. Нажмите зеленую кнопку **"+"** в правом верхнем углу
-3. Выберите **"New repository"** (новый репозиторий)
-4. В поле **"Repository name"** введите: `oraza-pwa`
-5. Выберите **"Public"** (публичный)
-6. Поставьте галочку **"Add a README file"**
-7. Нажмите **"Create repository"**
+| Переменная | Обязательна | Назначение |
+|---|---|---|
+| `VITE_SUPABASE_URL` | Да | URL проекта Supabase (`https://<project>.supabase.co`) |
+| `VITE_SUPABASE_ANON_KEY` | Да | Публичный `anon` ключ Supabase |
+| `VITE_SUPPORT_URL` | Нет | Ссылка поддержки формата `https://pay.cloudtips.ru/...` |
+| `VITE_VAPID_PUBLIC_KEY` | Нет | Публичный VAPID-ключ для Web Push |
 
-### 1.3 Загрузите файлы проекта
-
-**Вариант А: Через веб-интерфейс (проще)**
-
-1. Откройте ваш репозиторий `oraza-pwa`
-2. Нажмите **"Add file"** → **"Upload files"**
-3. Перетащите ВСЕ файлы проекта (или нажмите "choose your files")
-4. Прокрутите вниз, напишите сообщение: `Initial commit`
-5. Нажмите **"Commit changes"**
-
-**Вариант Б: Через ZIP-архив**
-
-1. Разархивируйте `oraza-pwa.tar.gz` на компьютере
-2. В репозитории нажмите **"Add file"** → **"Upload files"**
-3. Загрузите все папки: `src/`, `public/`, и файлы из корня
+Маршрутизация SPA и заголовки безопасности (`Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`) задаются в `vercel.json`.
 
 ---
 
-## ШАГ 2: Настройка переменных окружения (ВАЖНО!)
+## 2. Настройка Supabase
 
-Перед деплоем нужно настроить секреты. Это делается в Vercel, но сначала подготовимся.
+### 2.1 Auth и URL-редиректы
+- **Authentication → URL Configuration:**
+  - `Site URL`: `https://oraza.ru`
+  - `Redirect URLs`: `https://oraza.ru/auth/callback`
+- **Authentication → Providers:**
+  - Включите **Email** (Magic Link).
+  - Включите **Google OAuth** и укажите callback URL вашего Supabase-проекта в Google Cloud Console.
+- _(Опционально)_ Обновите шаблон письма Magic Link в разделе **Email Templates** на русский/крымскотатарский язык.
 
-### 2.1 Получите Google Client ID (для авторизации через Google)
+### 2.2 Storage
+- Создайте бакет `avatars` для хранения пользовательских аватаров (разрешённые типы на клиенте: JPG, PNG, WebP, до 2 МБ).
 
-1. Перейдите на https://console.cloud.google.com/
-2. Войдите в свой Google аккаунт
-3. Нажмите **"Select a project"** → **"New Project"**
-4. Название проекта: `oraza-app`
-5. Нажмите **"Create"**
-6. В меню слева выберите **"APIs & Services"** → **"Credentials"**
-7. Нажмите **"+ CREATE CREDENTIALS"** → **"OAuth client ID"**
-8. Настройте экран согласия:
-   - User Type: **External**
-   - Заполните обязательные поля (название, email)
-9. Вернитесь в Credentials → **"CREATE CREDENTIALS"** → **"OAuth client ID"**
-   - Application type: **Web application**
-   - Name: `oraza-web`
-   - Authorized JavaScript origins: `https://your-vercel-domain.vercel.app`
-   - Authorized redirect URIs: `https://your-vercel-domain.vercel.app/login`
-10. Нажмите **"Create"**
-11. **Скопируйте Client ID** (будет вида: `123456789-abc123.apps.googleusercontent.com`)
-
-### 2.2 Создайте Telegram бота (для авторизации через Telegram)
-
-1. Откройте Telegram
-2. Найдите бота **@BotFather**
-3. Отправьте команду: `/newbot`
-4. Введите имя бота: `ORAZA Auth Bot`
-5. Введите username (должно заканчиваться на bot): `oraza_auth_bot`
-6. **Скопируйте токен** (будет вида: `123456789:ABCdefGHIjklMNOpqrsTUVwxyz`)
-7. Отправьте: `/setdomain`
-8. Выберите вашего бота
-9. Введите домен: `your-vercel-domain.vercel.app`
+### 2.3 Миграции БД и Edge Functions
+- SQL-миграции находятся в `supabase/migrations/`.
+- Edge Functions находятся в `supabase/functions/`:
+  - `telegram-bot` — привязка аккаунта и отправка уведомлений в Telegram.
+  - `send-push` — отправка Web Push уведомлений.
+- Все функции требуют настроенных секретов среды выполнения (`SITE_URL`, `VAPID_SUBJECT`, `INTERNAL_FUNCTION_SECRET`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_TOKEN`, `PUSH_PUBLIC_KEY`, `PUSH_PRIVATE_KEY`) и секретов Vault (`edge_functions_base_url`, `internal_function_secret`).
 
 ---
 
-## ШАГ 3: Деплой на Vercel
+## 3. GitHub Actions (`deploy-supabase.yml`)
 
-### 3.1 Зарегистрируйтесь на Vercel
+Для безопасного управления Supabase из репозитория предусмотрен ручной workflow [`.github/workflows/deploy-supabase.yml`](.github/workflows/deploy-supabase.yml) (`workflow_dispatch`).
 
-1. Откройте https://vercel.com
-2. Нажмите **"Sign Up"**
-3. Выберите **"Continue with GitHub"**
-4. Авторизуйте Vercel доступ к GitHub
+### Необходимые GitHub Actions Secrets
+Задайте их в **Settings → Secrets and variables → Actions**:
+- `SUPABASE_ACCESS_TOKEN` — персональный токен доступа Supabase Management API
+- `SUPABASE_PROJECT_REF` — идентификатор проекта Supabase
+- `INTERNAL_FUNCTION_SECRET` — внутренний секрет для вызовов Edge Functions из триггеров БД
+- `TELEGRAM_WEBHOOK_SECRET` — секретный токен webhook Telegram (`[A-Za-z0-9_-]`)
+- `TELEGRAM_BOT_TOKEN` — токен Telegram-бота
 
-### 3.2 Импортируйте проект
-
-1. На дашборде Vercel нажмите **"Add New..."** → **"Project"**
-2. Найдите ваш репозиторий `oraza-pwa`
-3. Нажмите **"Import"**
-
-### 3.3 Настройте проект
-
-1. **Project Name**: `oraza-pwa` (или любое другое)
-2. **Framework Preset**: Выберите **"Vite"**
-3. **Root Directory**: `./` (оставьте как есть)
-4. **Build Command**: `npm run build` (оставьте как есть)
-5. **Output Directory**: `dist` (оставьте как есть)
-
-### 3.4 Добавьте переменные окружения (ВАЖНО!)
-
-Нажмите **"Environment Variables"** и добавьте:
-
-| Name | Value |
-|------|-------|
-| `VITE_GOOGLE_CLIENT_ID` | Ваш Google Client ID (из шага 2.1) |
-| `VITE_TELEGRAM_BOT_NAME` | Username вашего бота без @ (например: `oraza_auth_bot`) |
-| `VITE_SUPPORT_URL` | `https://pay.cloudtips.ru/p/8a27e9ab` |
-
-**Как добавить:**
-1. В поле "Name" введите `VITE_GOOGLE_CLIENT_ID`
-2. В поле "Value" вставьте ваш Client ID
-3. Нажмите **"Add"**
-4. Повторите для остальных переменных
-
-### 3.5 Задеплойте!
-
-1. Нажмите **"Deploy"**
-2. Ждите 2-3 минуты
-3. Готово! Нажмите **"Visit"** чтобы открыть сайт
+### Параметры ручного запуска
+- `sync_secrets` — синхронизировать секреты Edge Functions.
+- `deploy_functions` — задеплоить `telegram-bot` и `send-push` (`--no-verify-jwt`).
+- `register_telegram_webhook` — зарегистрировать webhook Telegram с `secret_token`.
+- `sync_vault_secrets` — обновить значения в Supabase Vault.
+- `migration_file` — путь к одному файлу миграции (`supabase/migrations/YYYYMMDD_name.sql`).
+- `verify_endpoints` — проверить, что неавторизованный POST к функциям возвращает `HTTP 401`.
 
 ---
 
-## ШАГ 4: Обновите настройки Google и Telegram
+## 4. Чек-лист проверки после деплоя
 
-После деплоя у вас будет домен вида `https://oraza-pwa.vercel.app`
-
-### 4.1 Обновите Google OAuth
-
-1. Вернитесь в https://console.cloud.google.com/
-2. APIs & Services → Credentials
-3. Найдите ваш OAuth client ID
-4. Нажмите **"Edit"** (карандаш)
-5. Добавьте:
-   - **Authorized JavaScript origins**: `https://oraza-pwa.vercel.app`
-   - **Authorized redirect URIs**: `https://oraza-pwa.vercel.app/login`
-6. Нажмите **"Save"**
-
-### 4.2 Обновите Telegram Bot
-
-1. В Telegram найдите @BotFather
-2. Отправьте: `/setdomain`
-3. Выберите вашего бота
-4. Введите: `oraza-pwa.vercel.app` (без https://)
-
----
-
-## ШАГ 5: Проверьте работу
-
-Откройте ваш сайт и проверьте:
-
-- [ ] Главная страница загружается
-- [ ] Расписание намазов отображается
-- [ ] Этно-календарь работает
-- [ ] Обрядовый гид открывается
-- [ ] Авторизация (демо-вход) работает
-- [ ] Профиль открывается
-- [ ] Админ-панель доступна (войдите через "Демо вход (Админ)")
-
----
-
-## Частые проблемы и решения
-
-### Проблема: "Build failed"
-
-**Решение:**
-1. Проверьте, что все файлы загружены на GitHub
-2. Убедитесь, что `package.json` есть в корне репозитория
-3. Перезапустите деплой: в Vercel нажмите "Redeploy"
-
-### Проблема: Google авторизация не работает
-
-**Решение:**
-1. Проверьте, что `VITE_GOOGLE_CLIENT_ID` правильно добавлен в Vercel
-2. Убедитесь, что домен добавлен в Authorized JavaScript origins
-3. Подождите 5-10 минут (изменения в Google применяются не сразу)
-
-### Проблема: Telegram авторизация не работает
-
-**Решение:**
-1. Проверьте `VITE_TELEGRAM_BOT_NAME` (должен быть без @)
-2. Убедитесь, что домен настроен через `/setdomain` в BotFather
-3. Проверьте, что бот не заблокирован
-
-### Проблема: Стили не применяются
-
-**Решение:**
-1. Очистите кэш браузера (Ctrl+F5 или Cmd+Shift+R)
-2. Проверьте консоль браузера (F12 → Console) на ошибки
-
----
-
-## Обновление приложения
-
-Когда вы захотите внести изменения:
-
-1. Измените файлы локально или на GitHub
-2. Закоммитьте изменения (через веб: "Commit changes")
-3. Vercel автоматически пересоберет и задеплоит!
-
----
-
-## Полезные ссылки
-
-- **Ваш сайт**: `https://oraza-pwa.vercel.app`
-- **GitHub репозиторий**: `https://github.com/ВАШ_НИК/oraza-pwa`
-- **Vercel Dashboard**: `https://vercel.com/dashboard`
-- **Google Cloud Console**: `https://console.cloud.google.com/`
-
----
-
-## Поддержка
-
-Если возникли проблемы:
-1. Проверьте консоль браузера (F12 → Console)
-2. Проверьте логи в Vercel (Dashboard → ваш проект → Logs)
-3. Убедитесь, что все переменные окружения добавлены
-
-**Успехов!** 🎉
+- [ ] `npm run build` (`tsc && vite build`) проходит без ошибок.
+- [ ] Открываются публичные разделы на `https://oraza.ru`, включая `/privacy` и `/terms`.
+- [ ] Работает вход по Magic Link и/или Google OAuth с редиректом на `/auth/callback`.
+- [ ] На экране входа отображается согласие с Условиями использования и Политикой конфиденциальности.
+- [ ] Создание/редактирование обращений и встреч работает корректно, ссылки CloudTips проходят валидацию.
+- [ ] Неавторизованный вызов Edge Functions отклоняется с `HTTP 401`.

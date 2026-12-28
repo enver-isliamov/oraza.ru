@@ -2,14 +2,13 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, BookOpen } from 'lucide-react';
 import { useRitualDetail } from '../hooks/useRituals';
+import { pickLocalizedText } from '../lib/crhTranslit';
 
 function RitualDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const { ritual, steps, loading } = useRitualDetail(id ?? '');
-
-  const isCrh = i18n.language === 'crh';
 
   if (loading) {
     return (
@@ -44,34 +43,34 @@ function RitualDetail() {
           <span>{t('common.back')}</span>
         </button>
         <h1 className="text-xl font-bold text-gray-800">
-          {isCrh && ritual.title_crh ? ritual.title_crh : ritual.title}
+          {pickLocalizedText(ritual.title, ritual.title_crh, i18n.language)}
         </h1>
         {(ritual.subtitle || ritual.subtitle_crh) && (
           <p className="text-sm text-gray-500">
-            {isCrh && ritual.subtitle_crh ? ritual.subtitle_crh : ritual.subtitle}
+            {pickLocalizedText(ritual.subtitle || '', ritual.subtitle_crh, i18n.language)}
           </p>
         )}
       </div>
 
       <div className="p-4 pb-20">
         <div className="space-y-4">
-          {steps.map((step, index) => (
-            <div key={step.id} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-              <div className="flex items-start gap-4">
-                <div className="flex-shrink-0 w-8 h-8 bg-emerald-500 text-white rounded-full flex items-center justify-center font-bold text-sm">
-                  {index + 1}
-                </div>
-                <div className="flex-1">
-                  <h3 className="font-semibold text-gray-800 mb-2">
-                    {isCrh && step.title_crh ? step.title_crh : step.title}
-                  </h3>
-                  {step.description && !isCrh && <p className="text-sm text-gray-600 mb-2">{step.description}</p>}
-                  {step.description_crh && isCrh && <p className="text-sm text-gray-600 mb-2">{step.description_crh}</p>}
-                  {step.description && isCrh && !step.description_crh && <p className="text-sm text-gray-600 mb-2">{step.description}</p>}
+          {steps.map((step, index) => {
+            const stepTitle = pickLocalizedText(step.title, step.title_crh, i18n.language);
+            const stepDesc = pickLocalizedText(step.description || '', step.description_crh, i18n.language);
+            return (
+              <div key={step.id} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+                <div className="flex items-start gap-4">
+                  <div className="flex-shrink-0 w-8 h-8 bg-emerald-500 text-white rounded-full flex items-center justify-center font-bold text-sm">
+                    {index + 1}
+                  </div>
+                  <div className="flex-1">
+                    <h3 className="font-semibold text-gray-800 mb-2">{stepTitle}</h3>
+                    {stepDesc && <p className="text-sm text-gray-600 mb-2">{stepDesc}</p>}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <div className="mt-6 bg-amber-50 border border-amber-200 rounded-xl p-4">

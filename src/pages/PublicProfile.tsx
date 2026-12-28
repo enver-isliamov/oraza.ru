@@ -5,6 +5,8 @@ import { ArrowLeft, MapPin, Star, Shield, MessageCircle, Calendar } from 'lucide
 import { supabase, Profile } from '../lib/supabase';
 import { useAuth } from '../hooks/useAuth';
 import { ICON_MAP, BADGE_COLORS } from '../lib/constants';
+import { formatShortDate } from '../lib/dateLocales';
+import { formatVillageDisplayName, getVillageById } from '../data/villages';
 
 export default function PublicProfile() {
   const { t, i18n } = useTranslation();
@@ -17,7 +19,7 @@ export default function PublicProfile() {
   useEffect(() => {
     if (!id) return;
     const fetchProfile = async () => {
-      const { data } = await supabase.from('profiles').select('id, name, avatar_url, role, village, trust_score, badges, created_at').eq('id', id).single();
+      const { data } = await supabase.from('profiles').select('id, name, avatar_url, role, village, village_id, trust_score, badges, created_at').eq('id', id).single();
       if (data) setProfile(data as Profile);
       setLoading(false);
     };
@@ -41,13 +43,28 @@ export default function PublicProfile() {
     );
   }
 
-  const badges = Array.isArray(profile.badges) ? profile.badges.map((b: any) => ({
+  const badges = Array.isArray(profile.badges) ? profile.badges.map((b) => ({
     id: b.id,
-    name: b.name,
-    icon: ICON_MAP[b.icon] || Shield,
+    name:
+      b.id === 'patron'
+        ? t('profile.badges_list.patron.name')
+        : b.id === 'verified_organizer'
+          ? t('profile.badges_list.verified_organizer.name')
+          : (b.name || b.id),
+    icon: ICON_MAP[b.icon || ''] || Shield,
     color: BADGE_COLORS[b.id] || 'text-gray-500 bg-gray-50 border-gray-200',
-    description: b.desc || b.description
+    description:
+      b.id === 'patron'
+        ? t('profile.badges_list.patron.desc')
+        : b.id === 'verified_organizer'
+          ? t('profile.badges_list.verified_organizer.desc')
+          : (b.desc || b.description || '')
   })) : [];
+
+  const linkedVillage = getVillageById(profile.village_id);
+  const villageDisplay = linkedVillage
+    ? formatVillageDisplayName(linkedVillage, i18n.language)
+    : profile.village;
 
   return (
     <div className="animate-fade-in min-h-screen bg-gray-50 pb-24">
@@ -62,27 +79,38 @@ export default function PublicProfile() {
         <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 flex flex-col items-center text-center mb-4">
           <div className="w-24 h-24 bg-emerald-100 rounded-full flex items-center justify-center text-emerald-600 text-3xl font-bold mb-4 overflow-hidden shadow-inner">
             {profile.avatar_url ? (
-              <img src={profile.avatar_url} alt={profile.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+              <img src={profile.avatar_url} alt={profile.name || ''} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
             ) : (
-              profile.name.charAt(0).toUpperCase()
+              (profile.name || 'U').charAt(0).toUpperCase()
             )}
           </div>
           <h2 className="text-2xl font-bold text-gray-800 mb-1 flex items-center justify-center gap-2">
-            {profile.name}
+            {profile.name || t('auth.user')}
             {profile.role === 'admin' && <span title={t('public_profile.admin_title')}><Shield className="w-5 h-5 text-emerald-500" /></span>}
             {profile.role === 'moderator' && <span title={t('public_profile.moderator_title')}><Shield className="w-5 h-5 text-blue-500" /></span>}
           </h2>
           
-          {profile.village && (
-            <div className="flex items-center justify-center gap-1 text-gray-500 mb-2">
-              <MapPin className="w-4 h-4" />
-              <span>{profile.village}</span>
-            </div>
+          {villageDisplay && (
+            linkedVillage ? (
+              <button
+                type="button"
+                onClick={() => navigate(`/village-meetings?village=${encodeURIComponent(linkedVillage.id)}`)}
+                className="flex items-center justify-center gap-1 text-emerald-700 hover:underline mb-2 text-sm font-medium"
+              >
+                <MapPin className="w-4 h-4" />
+                <span>{villageDisplay}</span>
+              </button>
+            ) : (
+              <div className="flex items-center justify-center gap-1 text-gray-500 mb-2">
+                <MapPin className="w-4 h-4" />
+                <span>{villageDisplay}</span>
+              </div>
+            )
           )}
 
           <div className="flex items-center justify-center gap-1.5 text-xs text-gray-400 mb-4">
             <Calendar className="w-3.5 h-3.5" />
-            <span>{t('public_profile.member_since')} {new Date(profile.created_at).toLocaleDateString(i18n.language === 'crh' ? 'tr-TR' : 'ru-RU')}</span>
+            <span>{t('public_profile.member_since')} {formatShortDate(profile.created_at, i18n.language)}</span>
           </div>
 
           <div className="flex items-center justify-center gap-4 w-full border-t border-gray-100 pt-4 mt-2">

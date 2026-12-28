@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /auth/
+Disallow: /profile
+Disallow: /notifications
+Disallow: /meetings/*/edit
+
+Sitemap: https://oraza.ru/sitemap.xml

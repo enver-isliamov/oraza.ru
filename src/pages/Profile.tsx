@@ -1,22 +1,46 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Settings, Bell, Shield, LogOut, ChevronRight, Globe, Heart, Star, Activity, Camera, CheckCheck, Loader2 } from 'lucide-react';
+import { User, Settings, Bell, Shield, LogOut, ChevronRight, Globe, Heart, Star, Activity, Camera, CheckCheck, Loader2, Eye, EyeOff, MapPin } from 'lucide-react';
+import { mutate } from 'swr';
 import { useAuth } from '../hooks/useAuth';
+import { useOwnPatronMembership } from '../hooks/useSupportConfig';
+import { useVillageCounts, useVillageMemberCount, VILLAGE_COUNTS_SWR_KEY } from '../hooks/useVillageCounts';
 import { supabase } from '../lib/supabase';
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '../components/ui/Skeleton';
+import { toast } from 'sonner';
+import { reachGoal } from '../lib/analytics';
+import { AppLanguage, normalizeAppLanguage } from '../lib/crhTranslit';
+import { formatLocalizedNumber, formatShortDate } from '../lib/dateLocales';
+import { formatVillageDisplayName, getVillageById } from '../data/villages';
+import VillagePickerDialog, { VillageSelection } from '../components/VillagePickerDialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../components/ui/dialog';
+import { Button } from '../components/ui/button';
 
 import { ICON_MAP, BADGE_COLORS } from '../lib/constants';
 
+const ALLOWED_AVATAR_MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024;
+
 function Profile() {
   const navigate = useNavigate();
-  const { user, profile, signOut } = useAuth();
+  const { user, profile, profileError, loading: authLoading, signOut, refreshProfile } = useAuth();
+  const { membership: patronMembership, toggleBadgeVisibility } = useOwnPatronMembership(user?.id);
+  const { countsMap: villageCounts } = useVillageCounts();
+  const { count: homeVillageMembers } = useVillageMemberCount(profile?.village_id, profile?.village);
+  const [savingPatronBadge, setSavingPatronBadge] = useState(false);
+  const [showVillagePicker, setShowVillagePicker] = useState(false);
+  const [savingVillage, setSavingVillage] = useState(false);
   const [showLogout, setShowLogout] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showNotifSettings, setShowNotifSettings] = useState(false);
   const [showSecurity, setShowSecurity] = useState(false);
   const { t, i18n } = useTranslation();
-  const language = i18n.language as 'ru' | 'crh';
+  const language = normalizeAppLanguage(i18n.language);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -30,11 +54,11 @@ function Profile() {
   useEffect(() => {
     if (!user) return;
     // Check if telegram is already linked
-    supabase.from('telegram_users').select('telegram_id').eq('user_id', user.id).single()
+    supabase.from('telegram_users').select('telegram_id').eq('user_id', user.id).maybeSingle()
       .then(({ data }) => {
-        if (data?.telegram_id) setTelegramLinked(true);
+        setTelegramLinked(Boolean(data?.telegram_id));
       });
-  }, [user, t]);
+  }, [user]);
 
   const handleUnlinkTelegram = async () => {
     if (!user) return;
@@ -50,9 +74,10 @@ function Profile() {
       if (error) throw error;
       setTelegramLinked(false);
       setTelegramCode(null);
+      toast.success(t('profile.telegram_unlinked'));
     } catch (error) {
       console.error('Error unlinking telegram:', error);
-      alert(t('profile.error_unlink'));
+      toast.error(t('profile.error_unlink'));
     } finally {
       setTelegramLoading(false);
     }
@@ -65,9 +90,10 @@ function Profile() {
       const { data, error } = await supabase.rpc('generate_telegram_auth_code');
       if (error) throw error;
       setTelegramCode(data);
+      reachGoal('telegram_code_generated');
     } catch (error) {
       console.error('Error generating telegram code:', error);
-      alert(t('profile.error_generate'));
+      toast.error(t('profile.error_generate'));
     } finally {
       setTelegramLoading(false);
     }
@@ -108,8 +134,9 @@ function Profile() {
     }
   };
 
-  const setLanguageState = async (lang: 'ru' | 'crh') => {
+  const setLanguageState = async (lang: AppLanguage) => {
     i18n.changeLanguage(lang);
+    reachGoal('language_changed', { lang, source: 'profile' });
     if (user) {
       try {
         await supabase
@@ -119,6 +146,29 @@ function Profile() {
       } catch (error) {
         console.error('Error updating language:', error);
       }
+    }
+  };
+
+  const handleSaveVillage = async (selection: VillageSelection | null) => {
+    if (!user) return;
+    setSavingVillage(true);
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          village: selection ? selection.villageRu : null,
+          village_id: selection ? selection.villageId : null,
+        })
+        .eq('id', user.id);
+      if (error) throw error;
+      reachGoal('profile_village_set', { from_directory: Boolean(selection?.villageId) });
+      await Promise.all([refreshProfile(), mutate(VILLAGE_COUNTS_SWR_KEY)]);
+      toast.success(t('profile.home_village_saved'));
+    } catch (error) {
+      console.error('Error updating home village:', error);
+      toast.error(t('profile.home_village_error'));
+    } finally {
+      setSavingVillage(false);
     }
   };
   
@@ -164,56 +214,78 @@ function Profile() {
         // +20 for each meeting organized
         const calculatedTrustScore = 100 + (rCount * 10) + (reqCount * 5) + (mCount * 20);
 
-        // Determine Badges
-        let finalBadges = [];
-        
-        if (profile?.badges && Array.isArray(profile.badges) && profile.badges.length > 0) {
-          finalBadges = profile.badges.map((b: any) => ({
-            id: b.id,
-            name: b.name,
-            icon: ICON_MAP[b.icon] || Shield,
-            color: BADGE_COLORS[b.id] || 'text-gray-500 bg-gray-50 border-gray-200',
-            description: b.desc || b.description
-          }));
-        } else {
-          // Fallback to client-side calculation if no badges in DB
-          if (rCount >= 1) {
-            finalBadges.push({
-              id: 'helper_1',
-              name: t('profile.badges_list.helper_1.name'),
-              icon: Heart,
-              color: BADGE_COLORS['helper_1'],
-              description: t('profile.badges_list.helper_1.desc')
-            });
-          }
-          if (rCount >= 5) {
-            finalBadges.push({
-              id: 'helper_5',
-              name: t('profile.badges_list.helper_5.name'),
-              icon: Shield,
-              color: BADGE_COLORS['helper_5'],
-              description: t('profile.badges_list.helper_5.desc')
-            });
-          }
-          if (mCount >= 1) {
-            finalBadges.push({
-              id: 'organizer',
-              name: t('profile.badges_list.organizer.name'),
-              icon: Star,
-              color: BADGE_COLORS['organizer'],
-              description: t('profile.badges_list.organizer.desc')
-            });
-          }
-          if (reqCount >= 1) {
-            finalBadges.push({
-              id: 'active',
-              name: t('profile.badges_list.active.name'),
-              icon: Activity,
-              color: BADGE_COLORS['active'],
-              description: t('profile.badges_list.active.desc')
+        // Determine Badges: merge DB-persisted badges with calculated activity badges (dedup by id)
+        const badgeMap = new Map<string, { id: string; name: string; icon: any; color: string; description: string }>();
+
+        if (profile?.badges && Array.isArray(profile.badges)) {
+          for (const b of profile.badges) {
+            if (!b || !b.id) continue;
+            badgeMap.set(b.id, {
+              id: b.id,
+              name:
+                b.id === 'patron'
+                  ? t('profile.badges_list.patron.name')
+                  : b.id === 'verified_organizer'
+                    ? t('profile.badges_list.verified_organizer.name')
+                    : (b.name || b.id),
+              icon: ICON_MAP[b.icon || ''] || Shield,
+              color: BADGE_COLORS[b.id] || 'text-gray-500 bg-gray-50 border-gray-200',
+              description:
+                b.id === 'patron'
+                  ? t('profile.badges_list.patron.desc')
+                  : b.id === 'verified_organizer'
+                    ? t('profile.badges_list.verified_organizer.desc')
+                    : (b.desc || b.description || '')
             });
           }
         }
+
+        const activityBadges = [
+          rCount >= 1
+            ? {
+                id: 'helper_1',
+                name: t('profile.badges_list.helper_1.name'),
+                icon: Heart,
+                color: BADGE_COLORS['helper_1'],
+                description: t('profile.badges_list.helper_1.desc')
+              }
+            : null,
+          rCount >= 5
+            ? {
+                id: 'helper_5',
+                name: t('profile.badges_list.helper_5.name'),
+                icon: Shield,
+                color: BADGE_COLORS['helper_5'],
+                description: t('profile.badges_list.helper_5.desc')
+              }
+            : null,
+          mCount >= 1
+            ? {
+                id: 'organizer',
+                name: t('profile.badges_list.organizer.name'),
+                icon: Star,
+                color: BADGE_COLORS['organizer'],
+                description: t('profile.badges_list.organizer.desc')
+              }
+            : null,
+          reqCount >= 1
+            ? {
+                id: 'active',
+                name: t('profile.badges_list.active.name'),
+                icon: Activity,
+                color: BADGE_COLORS['active'],
+                description: t('profile.badges_list.active.desc')
+              }
+            : null,
+        ];
+
+        for (const ab of activityBadges) {
+          if (ab && !badgeMap.has(ab.id)) {
+            badgeMap.set(ab.id, ab);
+          }
+        }
+
+        const finalBadges = Array.from(badgeMap.values());
 
         setStats({
           helpResponses: rCount,
@@ -232,7 +304,15 @@ function Profile() {
     fetchStats();
   }, [user, profile, t]);
 
-  if (!user || !profile) {
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!user) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center px-4">
@@ -245,6 +325,32 @@ function Profile() {
             className="bg-emerald-500 text-white px-6 py-3 rounded-xl font-medium hover:bg-emerald-600 transition-colors">
             {t('profile.login_button')}
           </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center px-4 space-y-4 max-w-sm">
+          <div className="w-16 h-16 bg-rose-100 rounded-full flex items-center justify-center mx-auto">
+            <User className="w-8 h-8 text-rose-600" />
+          </div>
+          <h2 className="text-xl font-bold text-gray-800">{t('profile.load_error')}</h2>
+          {profileError && (
+            <p className="text-xs text-gray-500 font-mono break-all bg-white border border-gray-200 rounded-lg px-3 py-2">
+              {profileError}
+            </p>
+          )}
+          <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
+            <Button onClick={() => refreshProfile()} className="bg-emerald-500 hover:bg-emerald-600 text-white">
+              {t('profile.retry')}
+            </Button>
+            <Button variant="outline" onClick={async () => { await signOut(); navigate('/'); }}>
+              {t('profile.logout')}
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -264,15 +370,23 @@ function Profile() {
 
   const handleAvatarUpload = async (file: File) => {
     if (!user) return;
+    const fileExt = ALLOWED_AVATAR_MIME_TO_EXT[file.type];
+    if (!fileExt) {
+      toast.error(t('profile.avatar_invalid_type'));
+      return;
+    }
+    if (file.size <= 0 || file.size > MAX_AVATAR_SIZE_BYTES) {
+      toast.error(t('profile.avatar_too_large'));
+      return;
+    }
     setUploading(true);
     try {
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${user.id}-${Math.random()}.${fileExt}`;
+      const fileName = `${user.id}-${crypto.randomUUID()}.${fileExt}`;
       const filePath = `avatars/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from('avatars')
-        .upload(filePath, file);
+        .upload(filePath, file, { contentType: file.type, upsert: false });
 
       if (uploadError) throw uploadError;
 
@@ -286,12 +400,12 @@ function Profile() {
         .eq('id', user.id);
 
       if (updateError) throw updateError;
-      
-      // Profile in useAuth should update automatically via realtime or we can force refresh if needed
-      // For now, we rely on the fact that useAuth might be listening or the user will see it on next load
+
+      await refreshProfile();
+      toast.success(t('profile.avatar_updated'));
     } catch (error) {
       console.error('Error uploading avatar:', error);
-      alert(t('profile.avatar_error'));
+      toast.error(t('profile.avatar_error'));
     } finally {
       setUploading(false);
     }
@@ -317,8 +431,9 @@ function Profile() {
               </div>
               <label className="absolute bottom-0 right-0 w-7 h-7 bg-white border border-gray-200 rounded-full flex items-center justify-center cursor-pointer shadow-sm hover:bg-gray-50 transition-colors">
                 <Camera className="w-4 h-4 text-gray-500" />
-                <input type="file" className="hidden" accept="image/*" onChange={(e) => {
+                <input type="file" className="hidden" accept="image/jpeg,image/png,image/webp" onChange={(e) => {
                   const file = e.target.files?.[0];
+                  e.target.value = '';
                   if (file) handleAvatarUpload(file);
                 }} disabled={uploading} />
               </label>
@@ -397,7 +512,7 @@ function Profile() {
             </div>
             <div className="flex items-center justify-between text-sm">
               <span className="text-gray-500">{t('profile.member_since')}</span>
-              {loading || !profile ? <Skeleton className="h-4 w-24" /> : <span className="text-gray-700">{new Date(profile.created_at).toLocaleDateString(i18n.language === 'crh' ? 'tr-TR' : 'ru-RU')}</span>}
+              {loading || !profile ? <Skeleton className="h-4 w-24" /> : <span className="text-gray-700">{formatShortDate(profile.created_at, i18n.language)}</span>}
             </div>
           </div>
         </div>
@@ -450,6 +565,128 @@ function Profile() {
         </div>
       </div>
 
+      {/* Patrons Club Card (only for active patrons) */}
+      {patronMembership?.is_active && (
+        <div className="px-4 pb-4">
+          <div className="bg-amber-50 rounded-xl shadow-sm border border-amber-200 p-4">
+            <div className="flex items-start gap-3 mb-3">
+              <div className="w-10 h-10 bg-amber-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                <Heart className="w-5 h-5 text-amber-700" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-bold text-amber-950 text-sm">{t('profile.patron_club_title')}</h3>
+                <p className="text-xs text-amber-800 mt-0.5">{t('profile.patron_club_desc')}</p>
+                {patronMembership.tier_rub && (
+                  <p className="text-xs font-medium text-amber-900 mt-1">
+                    {t('profile.patron_tier_label', {
+                      amount: formatLocalizedNumber(patronMembership.tier_rub, i18n.language),
+                    })}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="pt-3 border-t border-amber-200/70 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-sm font-medium text-amber-950">
+                  {patronMembership.show_badge ? (
+                    <Eye className="w-4 h-4 text-amber-700 flex-shrink-0" />
+                  ) : (
+                    <EyeOff className="w-4 h-4 text-amber-700 flex-shrink-0" />
+                  )}
+                  <span>{t('profile.patron_badge_show')}</span>
+                </div>
+                <p className="text-xs text-amber-800 mt-0.5">{t('profile.patron_badge_hide_hint')}</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={patronMembership.show_badge}
+                disabled={savingPatronBadge}
+                onClick={async () => {
+                  if (savingPatronBadge) return;
+                  const nextVisible = !patronMembership.show_badge;
+                  setSavingPatronBadge(true);
+                  const { error } = await toggleBadgeVisibility(nextVisible);
+                  setSavingPatronBadge(false);
+                  if (error) {
+                    toast.error(t('profile.patron_badge_error'));
+                    return;
+                  }
+                  reachGoal('patron_badge_toggled', { visible: nextVisible });
+                  await refreshProfile();
+                  toast.success(t('profile.patron_badge_updated'));
+                }}
+                className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+                  patronMembership.show_badge ? 'bg-emerald-600' : 'bg-amber-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    patronMembership.show_badge ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Home Village (Koydeshler) */}
+      <div className="px-4 pb-4">
+        <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center flex-shrink-0">
+                <MapPin className="w-5 h-5 text-emerald-600" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-bold text-gray-800 text-sm">{t('profile.home_village_title')}</h3>
+                {(() => {
+                  const linkedVillage = getVillageById(profile.village_id);
+                  const villageLabel = linkedVillage
+                    ? formatVillageDisplayName(linkedVillage, i18n.language)
+                    : profile.village;
+                  return villageLabel ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            profile.village_id
+                              ? `/village-meetings?village=${encodeURIComponent(profile.village_id)}`
+                              : '/village-meetings'
+                          )
+                        }
+                        className="text-sm font-semibold text-emerald-700 hover:underline mt-0.5 text-left"
+                      >
+                        {villageLabel}
+                      </button>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {t('profile.home_village_members', { count: homeVillageMembers })}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-gray-500 mt-0.5">{t('profile.home_village_empty')}</p>
+                  );
+                })()}
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={savingVillage}
+              onClick={() => setShowVillagePicker(true)}
+              className="flex-shrink-0"
+            >
+              {profile.village || profile.village_id
+                ? t('profile.home_village_change')
+                : t('profile.home_village_choose')}
+            </Button>
+          </div>
+        </div>
+      </div>
+
       {/* Telegram Link Section */}
       <div className="px-4 pb-4">
         <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
@@ -478,7 +715,7 @@ function Profile() {
               </button>
             </div>
           ) : telegramCode ? (
-            <div className="space-y-4">
+            <div className="space-y-4 ym-hide-content">
               <div className="bg-gray-50 p-4 rounded-xl border border-dashed border-gray-300 text-center">
                 <p className="text-xs text-gray-500 mb-2">{t('profile.telegram_code_label')}</p>
                 <p className="text-2xl font-mono font-bold tracking-widest text-gray-800">{telegramCode}</p>
@@ -487,9 +724,17 @@ function Profile() {
               <div className="space-y-2">
                 <p className="text-xs text-gray-600 font-medium">{t('profile.telegram_how_to')}</p>
                 <ol className="text-xs text-gray-500 space-y-1 list-decimal list-inside">
-                  <li>{t('profile.telegram_step_1')} <a href="https://t.me/OrazaAppBot" target="_blank" className="text-blue-500 font-bold hover:underline">@OrazaAppBot</a></li>
+                  <li>{t('profile.telegram_step_1')} <a href={`https://t.me/OrazaAppBot?start=${encodeURIComponent(telegramCode)}`} target="_blank" rel="noopener noreferrer" className="text-blue-500 font-bold hover:underline">@OrazaAppBot</a></li>
                   <li>{t('profile.telegram_step_2')} <code className="bg-gray-100 px-1 rounded">/start {telegramCode}</code></li>
                 </ol>
+                <a
+                  href={`https://t.me/OrazaAppBot?start=${encodeURIComponent(telegramCode)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 w-full inline-flex items-center justify-center bg-blue-500 text-white py-2.5 rounded-xl text-xs font-semibold hover:bg-blue-600 transition-colors"
+                >
+                  {t('profile.telegram_open_bot')}
+                </a>
               </div>
               <button 
                 onClick={() => setTelegramCode(null)}
@@ -518,10 +763,14 @@ function Profile() {
             <span className="font-medium text-gray-800">{t('profile.language_label')}</span>
           </div>
           <div className="p-2">
-            {([['ru', 'Русский'], ['crh', 'Къырымтатар тили']] as const).map(([lang, label]) => (
+            {([
+              ['ru', t('profile.lang_ru')],
+              ['crh-Cyrl', t('profile.lang_crh_cyrl')],
+              ['crh-Latn', t('profile.lang_crh_latn')],
+            ] as const).map(([lang, label]) => (
               <button key={lang} onClick={() => setLanguageState(lang)}
                 className={`w-full flex items-center justify-between px-4 py-3 rounded-lg ${
-                  language === lang ? 'bg-emerald-50 text-emerald-700' : 'hover:bg-gray-50'
+                  language === lang ? 'bg-emerald-50 text-emerald-700 font-medium' : 'hover:bg-gray-50'
                 }`}>
                 <span>{label}</span>
                 {language === lang && <div className="w-2 h-2 bg-emerald-500 rounded-full" />}
@@ -570,82 +819,119 @@ function Profile() {
         </button>
       </div>
 
-      {showLogout && (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center modal-overlay" onClick={() => setShowLogout(false)}>
-          <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 animate-slide-up" onClick={e => e.stopPropagation()}>
-            <h2 className="text-xl font-bold text-gray-800 text-center mb-2">{t('profile.logout_confirm')}</h2>
-            <p className="text-gray-600 text-center mb-6">{t('profile.logout_desc')}</p>
-            <div className="flex gap-3">
-              <button onClick={() => setShowLogout(false)} className="flex-1 py-3 border border-gray-200 rounded-xl text-gray-600 font-medium">{t('common.cancel')}</button>
-              <button onClick={handleLogout} className="flex-1 bg-rose-500 text-white py-3 rounded-xl font-medium hover:bg-rose-600">{t('profile.logout')}</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Dialog open={showLogout} onOpenChange={setShowLogout}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-center">{t('profile.logout_confirm')}</DialogTitle>
+            <DialogDescription className="text-center">{t('profile.logout_desc')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-row gap-2 sm:justify-end">
+            <Button variant="outline" onClick={() => setShowLogout(false)} className="flex-1 sm:flex-none">
+              {t('common.cancel')}
+            </Button>
+            <Button variant="destructive" onClick={handleLogout} className="flex-1 sm:flex-none">
+              {t('profile.logout')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Settings Modal */}
-      {showSettings && (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center modal-overlay" onClick={() => setShowSettings(false)}>
-          <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 animate-slide-up" onClick={e => e.stopPropagation()}>
-            <h2 className="text-xl font-bold text-gray-800 mb-4">{t('profile.settings')}</h2>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-gray-700">{t('profile.dark_mode')}</span>
-                <button className="w-11 h-6 bg-gray-200 rounded-full relative opacity-50 cursor-not-allowed">
-                  <span className="absolute left-1 top-1 w-4 h-4 bg-white rounded-full" />
-                </button>
-              </div>
-              <p className="text-xs text-gray-400">{t('profile.in_development')}</p>
+      <Dialog open={showSettings} onOpenChange={setShowSettings}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('profile.settings')}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="text-gray-700">{t('profile.dark_mode')}</span>
+              <button type="button" disabled className="w-11 h-6 bg-gray-200 rounded-full relative opacity-50 cursor-not-allowed">
+                <span className="absolute left-1 top-1 w-4 h-4 bg-white rounded-full" />
+              </button>
             </div>
-            <button onClick={() => setShowSettings(false)} className="w-full mt-6 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium">{t('common.close')}</button>
+            <p className="text-xs text-gray-400">{t('profile.in_development')}</p>
           </div>
-        </div>
-      )}
+          <Button variant="secondary" onClick={() => setShowSettings(false)} className="w-full">
+            {t('common.close')}
+          </Button>
+        </DialogContent>
+      </Dialog>
 
       {/* Notifications Settings Modal */}
-      {showNotifSettings && (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center modal-overlay" onClick={() => setShowNotifSettings(false)}>
-          <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 animate-slide-up" onClick={e => e.stopPropagation()}>
-            <h2 className="text-xl font-bold text-gray-800 mb-4">{t('profile.notifications')}</h2>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-gray-700">{t('profile.push_notifications')}</span>
-                <button className="w-11 h-6 bg-emerald-500 rounded-full relative">
-                  <span className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full" />
-                </button>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-gray-700">{t('profile.email_notifications')}</span>
-                <button className="w-11 h-6 bg-gray-200 rounded-full relative">
-                  <span className="absolute left-1 top-1 w-4 h-4 bg-white rounded-full" />
-                </button>
-              </div>
-            </div>
-            <button onClick={() => setShowNotifSettings(false)} className="w-full mt-6 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium">{t('common.close')}</button>
+      <Dialog open={showNotifSettings} onOpenChange={setShowNotifSettings}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('profile.notifications')}</DialogTitle>
+            <DialogDescription>{t('profile.manage_notifications_desc')}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Button
+              type="button"
+              onClick={() => {
+                setShowNotifSettings(false);
+                navigate('/notifications');
+              }}
+              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              {t('profile.open_notifications')}
+            </Button>
+            <Button variant="secondary" onClick={() => setShowNotifSettings(false)} className="w-full">
+              {t('common.close')}
+            </Button>
           </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
       {/* Security Modal */}
-      {showSecurity && (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center modal-overlay" onClick={() => setShowSecurity(false)}>
-          <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 animate-slide-up" onClick={e => e.stopPropagation()}>
-            <h2 className="text-xl font-bold text-gray-800 mb-4">{t('profile.security')}</h2>
-            <div className="space-y-4">
-              <div className="p-4 bg-gray-50 rounded-xl border border-gray-100">
-                <p className="text-sm text-gray-500 mb-1">{t('profile.current_session')}</p>
-                <p className="font-medium text-gray-800">{navigator.userAgent.split(' ')[0]} • {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
-              </div>
-              {profile?.provider === 'email' && (
-                <button className="w-full py-3 border border-gray-200 text-gray-700 rounded-xl font-medium hover:bg-gray-50">
-                  {t('profile.change_password')}
-                </button>
-              )}
+      <Dialog open={showSecurity} onOpenChange={setShowSecurity}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('profile.security')}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="p-4 bg-gray-50 rounded-xl border border-gray-100">
+              <p className="text-sm text-gray-500 mb-1">{t('profile.current_session')}</p>
+              <p className="font-medium text-gray-800">{navigator.userAgent.split(' ')[0]} • {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
             </div>
-            <button onClick={() => setShowSecurity(false)} className="w-full mt-6 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium">{t('common.close')}</button>
+            {profile?.provider === 'email' && (
+              <Button variant="outline" className="w-full">
+                {t('profile.change_password')}
+              </Button>
+            )}
+            <div className="pt-2 border-t border-gray-100 space-y-2">
+              <button
+                type="button"
+                onClick={() => { setShowSecurity(false); navigate('/privacy'); }}
+                className="w-full py-2.5 px-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 flex items-center justify-between"
+              >
+                <span>{t('legal.privacy_title')}</span>
+                <ChevronRight className="w-4 h-4 text-gray-400" />
+              </button>
+              <button
+                type="button"
+                onClick={() => { setShowSecurity(false); navigate('/terms'); }}
+                className="w-full py-2.5 px-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 flex items-center justify-between"
+              >
+                <span>{t('legal.terms_title')}</span>
+                <ChevronRight className="w-4 h-4 text-gray-400" />
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+          <Button variant="secondary" onClick={() => setShowSecurity(false)} className="w-full">
+            {t('common.close')}
+          </Button>
+        </DialogContent>
+      </Dialog>
+
+      <VillagePickerDialog
+        open={showVillagePicker}
+        onOpenChange={setShowVillagePicker}
+        selectedVillageId={profile.village_id}
+        villageCounts={villageCounts}
+        allowClear={Boolean(profile.village || profile.village_id)}
+        onSelect={(selection) => handleSaveVillage(selection)}
+        onClear={() => handleSaveVillage(null)}
+      />
     </div>
   );
 }

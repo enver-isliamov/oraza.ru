@@ -2,15 +2,29 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192x192.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/icon-96x96.png" />
+    <link rel="shortcut icon" href="/icon-96x96.png" />
+    <link rel="canonical" href="https://oraza.ru/" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#10B981" />
-    <meta name="description" content="ORAZA - приложение для крымских татар: расписание намазов, этно-календарь, обрядовый гид" />
+    <meta name="description" content="ORAZA — приложение для крымских татар: расписание намазов, этно-календарь, обрядовый гид, взаимопомощь Микро-Ярдым и встречи сёл Койдешлер" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ORAZA" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:url" content="https://oraza.ru/" />
+    <meta property="og:title" content="ORAZA — Крымскотатарское приложение" />
+    <meta property="og:description" content="Расписание намазов, этно-календарь, обрядовый гид, взаимопомощь Микро-Ярдым и встречи сёл Койдешлер" />
+    <meta property="og:image" content="https://oraza.ru/icon-512x512.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="ORAZA — Крымскотатарское приложение" />
+    <meta name="twitter:description" content="Расписание намазов, этно-календарь, обрядовый гид, взаимопомощь Микро-Ярдым и встречи сёл Койдешлер" />
+    <meta name="twitter:image" content="https://oraza.ru/icon-512x512.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="ORAZA" />
-    <link rel="apple-touch-icon" href="/icon-192x192.png">
-    <title>ORAZA - Крымскотатарское приложение</title>
+    <link rel="apple-touch-icon" href="/icon-192x192.png" />
+    <title>ORAZA — Крымскотатарское приложение</title>
     <!-- Yandex.Metrika counter -->
     <script type="text/javascript">
       (function(m,e,t,r,i,k,a){
@@ -25,7 +39,127 @@
   </head>
   <body>
     <noscript><div><img src="https://mc.yandex.ru/watch/106936532" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
-    <div id="root"></div>
+    <div id="root">
+      <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#f9fafb;font-family:system-ui,-apple-system,sans-serif;color:#059669;gap:12px;">
+        <div style="width:36px;height:36px;border:3px solid #d1fae5;border-top-color:#10b981;border-radius:50%;animation:oraza-spin 0.8s linear infinite;"></div>
+        <div style="font-size:14px;font-weight:600;color:#4b5563;">Загрузка ORAZA…</div>
+      </div>
+      <style>@keyframes oraza-spin{to{transform:rotate(360deg)}}</style>
+    </div>
+    <script>
+      (function () {
+        window.__orazaBootOk = false;
+        var recovering = false;
+
+        function clearCachesAndSW() {
+          var tasks = [];
+          try {
+            if (window.caches && caches.keys) {
+              tasks.push(
+                caches.keys().then(function (keys) {
+                  return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+                })
+              );
+            }
+          } catch (e) {}
+          try {
+            if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+              tasks.push(
+                navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  return Promise.all(regs.map(function (r) { return r.unregister(); }));
+                })
+              );
+            }
+          } catch (e) {}
+          return Promise.all(tasks).catch(function () {});
+        }
+
+        function renderFallback() {
+          var root = document.getElementById('root');
+          if (!root || window.__orazaBootOk) return;
+          root.innerHTML =
+            '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f9fafb;padding:16px;font-family:system-ui,-apple-system,sans-serif;">' +
+              '<div style="max-width:360px;width:100%;background:#fff;border:1px solid #e5e7eb;border-radius:20px;padding:24px;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,0.06);">' +
+                '<div style="font-size:18px;font-weight:700;color:#111827;margin-bottom:8px;">Не удалось загрузить приложение</div>' +
+                '<div style="font-size:14px;color:#4b5563;line-height:1.5;margin-bottom:18px;">Похоже, в браузере осталась устаревшая версия файлов после обновления.</div>' +
+                '<button id="oraza-hard-refresh" type="button" style="width:100%;padding:12px 16px;border:none;border-radius:12px;background:#059669;color:#fff;font-size:14px;font-weight:600;cursor:pointer;">Обновить приложение</button>' +
+              '</div>' +
+            '</div>';
+          var btn = document.getElementById('oraza-hard-refresh');
+          if (btn) {
+            btn.addEventListener('click', function () {
+              clearCachesAndSW().then(function () {
+                try { sessionStorage.removeItem('oraza_boot_recovery'); } catch (e) {}
+                try { sessionStorage.removeItem('oraza_chunk_retry'); } catch (e) {}
+                var url = new URL(window.location.href);
+                url.searchParams.delete('oraza_recover');
+                url.searchParams.set('v', String(Date.now()));
+                window.location.replace(url.toString());
+              });
+            });
+          }
+        }
+
+        function recoverApp() {
+          if (window.__orazaBootOk || recovering) return;
+          recovering = true;
+          var canPersistRetry = false;
+          var alreadyTried = false;
+          try {
+            alreadyTried = sessionStorage.getItem('oraza_boot_recovery') === '1';
+            if (!alreadyTried) {
+              sessionStorage.setItem('oraza_boot_recovery', '1');
+              canPersistRetry = sessionStorage.getItem('oraza_boot_recovery') === '1';
+            } else {
+              canPersistRetry = true;
+            }
+          } catch (e) {
+            canPersistRetry = false;
+          }
+          if (canPersistRetry) {
+            if (!alreadyTried) {
+              clearCachesAndSW().then(function () {
+                window.location.reload();
+              });
+              return;
+            }
+            renderFallback();
+            return;
+          }
+          try {
+            var url = new URL(window.location.href);
+            if (url.searchParams.get('oraza_recover') !== '1') {
+              url.searchParams.set('oraza_recover', '1');
+              clearCachesAndSW().then(function () {
+                window.location.replace(url.toString());
+              });
+              return;
+            }
+          } catch (e) {}
+          renderFallback();
+        }
+
+        window.addEventListener('error', function (event) {
+          var target = event && event.target;
+          if (target && target.tagName === 'SCRIPT') {
+            var src = target.getAttribute('src') || '';
+            if (target.type === 'module' || src.indexOf('/assets/') !== -1) {
+              recoverApp();
+            }
+          }
+        }, true);
+
+        window.addEventListener('vite:preloadError', function () {
+          recoverApp();
+        });
+
+        window.setTimeout(function () {
+          if (!window.__orazaBootOk && navigator.onLine !== false) {
+            recoverApp();
+          }
+        }, 7000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

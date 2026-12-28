@@ -8,7 +8,6 @@ export function useMeetings(userId?: string | null) {
     const { data, error } = await supabase
       .from('meetings_with_stats').select('*').eq('status', 'upcoming')
       .order('meeting_date', { ascending: true })
-    if (data) console.log('DEBUG: useMeetings - data from view:', data.map(m => ({ id: m.id, village: m.village, url: m.fund_cloudtips_url })));
     if (error) throw error
     return data as MeetingRow[]
   })
@@ -53,7 +52,6 @@ export function useMeetings(userId?: string | null) {
   }
 
   const addMeeting = async (data: Partial<MeetingRow>, authorId: string) => {
-    console.log('Supabase: Adding meeting with data:', data);
     const { data: inserted, error } = await supabase
       .from('meetings').insert({ ...data, author_id: authorId }).select().single()
     if (error) console.error('Supabase: Add meeting error:', error);
@@ -66,16 +64,28 @@ export function useMeetings(userId?: string | null) {
     
     // Очищаем данные от undefined и системных полей, которые нельзя обновлять
     const cleanUpdates: any = {};
+    const READONLY_FIELDS = new Set([
+      'attendees_count',
+      'subscribers_count',
+      'fund_progress',
+      'photo_reports_count',
+      'organizer_verified',
+      'fund_verified',
+      'fund_verified_by',
+      'fund_verified_at',
+      'fund_verification_note',
+      'created_at',
+      'updated_at',
+      'author',
+      'responses_count',
+    ])
     Object.entries(updates).forEach(([key, value]) => {
-      if (value !== undefined && !['attendees_count', 'subscribers_count', 'fund_progress', 'created_at', 'author'].includes(key)) {
+      if (value !== undefined && !READONLY_FIELDS.has(key)) {
         cleanUpdates[key] = value;
       }
     });
 
-    console.log('Supabase: Updating meeting', id, 'with data:', cleanUpdates);
-    const { data, error } = await supabase.from('meetings').update(cleanUpdates).eq('id', id).select()
-    
-    console.log('Supabase Response:', { data, error });
+    const { error } = await supabase.from('meetings').update(cleanUpdates).eq('id', id).select()
     
     if (error) {
       console.error('Supabase: Update meeting error:', error);
@@ -137,4 +147,44 @@ export function useMeetingDetail(id: string | undefined) {
     loading,
     refresh: () => mutate(`meeting_${id}`)
   }
+}
+
+export type AttendeePreview = {
+  id: string
+  name: string
+  avatar_url: string | null
+}
+
+export function useMeetingAttendeePreview(meetingId?: string) {
+  const { data: attendees = [] } = useSWR<AttendeePreview[]>(
+    meetingId ? `meeting_attendees_preview_${meetingId}` : null,
+    async () => {
+      const { data, error } = await supabase
+        .from('meeting_attendees')
+        .select('user_id, profiles(id, name, avatar_url)')
+        .eq('meeting_id', meetingId!)
+        .limit(3)
+
+      if (error || !data) return []
+
+      return data
+        .map((row) => {
+          const raw = (row as { user_id?: string; profiles?: unknown }).profiles
+          const profileObj = Array.isArray(raw) ? raw[0] : raw
+          if (!profileObj || typeof profileObj !== 'object') return null
+          const p = profileObj as Record<string, unknown>
+          const id = typeof p.id === 'string' ? p.id : String((row as { user_id?: string }).user_id ?? '')
+          if (!id) return null
+          return {
+            id,
+            name: typeof p.name === 'string' && p.name.trim() ? p.name : 'U',
+            avatar_url: typeof p.avatar_url === 'string' ? p.avatar_url : null,
+          }
+        })
+        .filter((item): item is AttendeePreview => item !== null)
+    },
+    { revalidateOnFocus: false }
+  )
+
+  return attendees
 }
