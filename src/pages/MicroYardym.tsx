@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Heart, Phone, MapPin, AlertCircle, Plus, Droplets, Banknote, HelpCircle, MessageCircle, Check, Flag, Search, Filter } from 'lucide-react';
+import { Heart, Phone, MapPin, AlertCircle, Plus, Droplets, Banknote, HelpCircle, MessageCircle, Check, Flag, Search, Filter, ShieldCheck } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { useHelpRequests } from '../hooks/useHelpRequests';
 import { useAuth } from '../hooks/useAuth';
+import { useVillageCounts } from '../hooks/useVillageCounts';
 import { HelpRequestRow, supabase } from '../lib/supabase';
 import { getSafePaymentUrl, isValidOptionalPaymentUrl, normalizePaymentUrl } from '../lib/urlValidation';
 import { useFeatureToggles } from '../hooks/useFeatureToggles';
@@ -13,23 +14,36 @@ import { reachGoal } from '../lib/analytics';
 import { Skeleton } from '../components/ui/Skeleton';
 import SectionTabs from '../components/SectionTabs';
 import CommentsThread from '../components/CommentsThread';
+import VillagePickerDialog from '../components/VillagePickerDialog';
+import { VerifiedFundBadge, VerifiedOrganizerBadge, PhotoReportBadge } from '../components/TrustBadges';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
 import { Label } from '../components/ui/label';
 import { Button } from '../components/ui/button';
 
-type NewReq = { type: 'blood' | 'money' | 'other'; urgency: 'urgent' | 'normal'; title: string; location: string; description: string; contact_phone: string; cloudtips_url?: string };
+type NewReq = {
+  type: 'blood' | 'money' | 'other'
+  urgency: 'urgent' | 'normal'
+  title: string
+  location: string
+  village_id: string | null
+  description: string
+  contact_phone: string
+  cloudtips_url?: string
+};
 
 function MicroYardym() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const { countsMap: villageCounts } = useVillageCounts();
   const { featureToggles } = useFeatureToggles();
   const { requests, loading, addRequest, respond, closeRequest, updateRequest } = useHelpRequests();
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<string>('all');
   const [filterUrgency, setFilterUrgency] = useState<string>('all');
+  const [filterVerifiedOnly, setFilterVerifiedOnly] = useState(false);
 
   const filteredRequests = requests.filter(r => {
     const matchesSearch = r.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -37,14 +51,18 @@ function MicroYardym() {
                           r.location.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesType = filterType === 'all' || r.type === filterType;
     const matchesUrgency = filterUrgency === 'all' || r.urgency === filterUrgency;
-    return matchesSearch && matchesType && matchesUrgency;
+    const matchesVerified = !filterVerifiedOnly || Boolean(r.fund_verified);
+    return matchesSearch && matchesType && matchesUrgency && matchesVerified;
   });
 
   const urgent = filteredRequests.filter(r => r.urgency === 'urgent');
   const normal = filteredRequests.filter(r => r.urgency === 'normal');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showVillagePicker, setShowVillagePicker] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingOriginalUrl, setEditingOriginalUrl] = useState('');
+  const [editingWasVerified, setEditingWasVerified] = useState(false);
   const [showResponseModal, setShowResponseModal] = useState<string | null>(null);
   const [showCloseModal, setShowCloseModal] = useState<string | null>(null);
   const [showCommentsModal, setShowCommentsModal] = useState<HelpRequestRow | null>(null);
@@ -53,7 +71,7 @@ function MicroYardym() {
   const [submitting, setSubmitting] = useState(false);
   // IDs обращений на которые текущий юзер уже откликнулся (из БД)
   const [alreadyResponded, setAlreadyResponded] = useState<Set<string>>(new Set());
-  const [newReq, setNewReq] = useState<NewReq>({ type: 'other', urgency: 'normal', title: '', location: '', description: '', contact_phone: '', cloudtips_url: '' });
+  const [newReq, setNewReq] = useState<NewReq>({ type: 'other', urgency: 'normal', title: '', location: '', village_id: null, description: '', contact_phone: '', cloudtips_url: '' });
 
   // Загружаем с БД: на что уже откликнулся пользователь
   useEffect(() => {
@@ -111,7 +129,9 @@ function MicroYardym() {
     setSubmitting(false);
     setShowAddModal(false);
     setEditingId(null);
-    setNewReq({ type: 'other', urgency: 'normal', title: '', location: '', description: '', contact_phone: '', cloudtips_url: '' });
+    setEditingOriginalUrl('');
+    setEditingWasVerified(false);
+    setNewReq({ type: 'other', urgency: 'normal', title: '', location: '', village_id: null, description: '', contact_phone: '', cloudtips_url: '' });
     
     if (featureToggles.preModeration) {
       toast.success(editingId ? t('yardym.moderation_edit_success') : t('yardym.moderation_success'));
@@ -185,9 +205,14 @@ function MicroYardym() {
           <span className="text-xs text-gray-400 flex-shrink-0">{format(new Date(request.created_at), 'dd.MM HH:mm')}</span>
         </div>
 
-        <div className="flex items-center gap-1 text-gray-600 mb-1">
-          <MapPin className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
-          <span className="text-sm">{request.location}</span>
+        <div className="flex flex-wrap items-center gap-1.5 text-gray-600 mb-1.5">
+          <div className="flex items-center gap-1">
+            <MapPin className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
+            <span className="text-sm">{request.location}</span>
+          </div>
+          <VerifiedOrganizerBadge verified={request.organizer_verified} />
+          <VerifiedFundBadge verified={request.fund_verified} />
+          <PhotoReportBadge count={request.photo_reports_count} />
         </div>
         <p className="text-sm text-gray-600 mb-3">{request.description}</p>
 
@@ -232,11 +257,14 @@ function MicroYardym() {
                     urgency: request.urgency,
                     title: request.title,
                     location: request.location,
+                    village_id: request.village_id ?? null,
                     description: request.description,
                     contact_phone: request.contact_phone || '',
                     cloudtips_url: request.cloudtips_url || ''
                   });
                   setEditingId(request.id);
+                  setEditingOriginalUrl((request.cloudtips_url || '').trim());
+                  setEditingWasVerified(Boolean(request.fund_verified));
                   setShowAddModal(true);
                 }}
                 className="flex-1 font-semibold py-3 rounded-lg transition-colors bg-emerald-100 text-emerald-700 hover:bg-emerald-200">
@@ -307,7 +335,7 @@ function MicroYardym() {
               <Plus className="w-4 h-4" />{t('yardym.add')}
             </button>
           </div>
-          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
+          <div className="flex flex-wrap gap-2">
             <div className="flex items-center gap-1 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 flex-shrink-0">
               <Filter className="w-4 h-4 text-gray-500" />
               <select 
@@ -332,6 +360,18 @@ function MicroYardym() {
                 <option value="normal">{t('yardym.filter_normal')}</option>
               </select>
             </div>
+            <button
+              type="button"
+              onClick={() => setFilterVerifiedOnly((v) => !v)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border flex-shrink-0 transition-colors ${
+                filterVerifiedOnly
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>{t('yardym.filter_verified')}</span>
+            </button>
           </div>
         </div>
       </div>
@@ -398,7 +438,9 @@ function MicroYardym() {
         if (!open) {
           setShowAddModal(false);
           setEditingId(null);
-          setNewReq({ type: 'other', urgency: 'normal', title: '', location: '', description: '', contact_phone: '', cloudtips_url: '' });
+          setEditingOriginalUrl('');
+          setEditingWasVerified(false);
+          setNewReq({ type: 'other', urgency: 'normal', title: '', location: '', village_id: null, description: '', contact_phone: '', cloudtips_url: '' });
         }
       }}>
         <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
@@ -428,7 +470,19 @@ function MicroYardym() {
             </div>
             {([['title',t('yardym.label_title'),t('yardym.placeholder_title'),'text'],['location',t('yardym.label_location'),t('yardym.placeholder_location'),'text'],['contact_phone',t('yardym.label_phone'),t('yardym.placeholder_phone'),'tel'],['cloudtips_url',t('yardym.label_cloudtips'),t('yardym.placeholder_cloudtips'),'url']] as const).map(([f,l,ph,t_input]) => (
               <div key={f} className="space-y-1">
-                <Label>{l}</Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label>{l}</Label>
+                  {f === 'location' && (
+                    <button
+                      type="button"
+                      onClick={() => setShowVillagePicker(true)}
+                      className="text-xs font-medium text-emerald-700 hover:underline inline-flex items-center gap-1"
+                    >
+                      <MapPin className="w-3 h-3" />
+                      {t('yardym.pick_village_optional')}
+                    </button>
+                  )}
+                </div>
                 <Input type={t_input} value={(newReq as any)[f]} placeholder={ph}
                   className={f === 'contact_phone' ? 'ym-disable-keys' : undefined}
                   onChange={e => {
@@ -443,6 +497,16 @@ function MicroYardym() {
                     setNewReq(r => ({ ...r, [f]: val }));
                   }}
                 />
+                {f === 'cloudtips_url' &&
+                  Boolean(editingId) &&
+                  editingWasVerified &&
+                  profile?.role !== 'admin' &&
+                  profile?.role !== 'moderator' &&
+                  (newReq.cloudtips_url ?? '').trim() !== editingOriginalUrl && (
+                    <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                      {t('yardym.url_reset_warning')}
+                    </p>
+                  )}
               </div>
             ))}
             <div className="space-y-1">
@@ -543,6 +607,20 @@ function MicroYardym() {
           </Button>
         </DialogContent>
       </Dialog>
+
+      <VillagePickerDialog
+        open={showVillagePicker}
+        onOpenChange={setShowVillagePicker}
+        selectedVillageId={newReq.village_id}
+        villageCounts={villageCounts}
+        onSelect={(selection) =>
+          setNewReq((prev) => ({
+            ...prev,
+            location: selection.villageRu,
+            village_id: selection.villageId,
+          }))
+        }
+      />
     </div>
   );
 }

@@ -29,7 +29,7 @@ export type Profile = {
   id: string; name: string; username?: string | null; avatar_url?: string | null
   role: 'user' | 'moderator' | 'admin'; provider?: string
   language?: AppLanguage | 'crh'; phone?: string | null
-  bio?: string | null; village?: string | null
+  bio?: string | null; village?: string | null; village_id?: string | null
   created_at: string; last_login?: string
   trust_score?: number; badges?: ProfileBadge[] | null
 }
@@ -70,6 +70,13 @@ export type HelpRequestRow = {
   location: string; description: string
   contact_phone?: string
   cloudtips_url?: string | null
+  village_id?: string | null
+  fund_verified?: boolean
+  fund_verified_by?: string | null
+  fund_verified_at?: string | null
+  fund_verification_note?: string | null
+  photo_reports_count?: number
+  organizer_verified?: boolean
   status: 'active' | 'completed' | 'cancelled' | 'pending' | 'rejected'
   created_at: string; updated_at: string
   responses_count?: number
@@ -97,7 +104,7 @@ export type MeetingCommentRow = {
 
 export type MeetingRow = {
   id: string; author_id?: string
-  village: string; village_crh?: string
+  village: string; village_crh?: string; village_id?: string | null
   organizer: string; organizer_phone?: string | null
   organizer_email?: string | null; location?: string | null
   meeting_date: string; meeting_time?: string | null
@@ -106,8 +113,26 @@ export type MeetingRow = {
   fund_progress?: number | null
   fund_cloudtips_url?: string | null
   fund_instructions?: string | null
+  fund_verified?: boolean
+  fund_verified_by?: string | null
+  fund_verified_at?: string | null
+  fund_verification_note?: string | null
+  photo_reports_count?: number
+  organizer_verified?: boolean
   cover_image_url?: string | null; is_public?: boolean
   status: 'upcoming' | 'completed' | 'cancelled'
   created_at: string
   attendees_count?: number; subscribers_count?: number
+}
+
+export type FundPhotoReportRow = {
+  id: string
+  target_type: 'meeting' | 'help_request'
+  target_id: string
+  author_id: string
+  storage_path: string
+  image_url: string
+  caption: string
+  amount_rub: number | null
+  created_at: string
 }

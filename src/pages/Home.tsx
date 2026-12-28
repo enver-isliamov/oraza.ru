@@ -21,6 +21,8 @@ import SectionTabs from '../components/SectionTabs'
 import PrayerCountdown from '../components/PrayerCountdown'
 import CityPickerDialog from '../components/CityPickerDialog'
 import RamadanHomeBanner from '../components/RamadanHomeBanner'
+import { VerifiedFundBadge, PhotoReportBadge } from '../components/TrustBadges'
+import { formatVillageDisplayName, getVillageById } from '../data/villages'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -257,8 +259,21 @@ export default function Home() {
             className="w-full bg-white rounded-2xl p-5 shadow-sm border border-gray-100 text-left touch-feedback hover:border-emerald-100 transition-colors">
             <div className="flex items-start justify-between mb-3">
               <div>
-                <h3 className="font-bold text-gray-900 text-lg leading-tight">{pickLocalizedText(upcomingMeeting.village, upcomingMeeting.village_crh, i18n.language)}</h3>
+                <h3 className="font-bold text-gray-900 text-lg leading-tight">
+                  {(() => {
+                    const linked = getVillageById(upcomingMeeting.village_id)
+                    return linked
+                      ? formatVillageDisplayName(linked, i18n.language)
+                      : pickLocalizedText(upcomingMeeting.village, upcomingMeeting.village_crh, i18n.language)
+                  })()}
+                </h3>
                 <p className="text-xs text-emerald-600 font-bold mt-1 uppercase tracking-wider">{t('home.organizer')}: {upcomingMeeting.organizer}</p>
+                {(upcomingMeeting.fund_verified || (upcomingMeeting.photo_reports_count ?? 0) > 0) && (
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    <VerifiedFundBadge verified={upcomingMeeting.fund_verified} />
+                    <PhotoReportBadge count={upcomingMeeting.photo_reports_count} />
+                  </div>
+                )}
               </div>
               <div className="bg-amber-50 text-amber-700 text-[10px] font-bold px-2.5 py-1 rounded-full border border-amber-100 uppercase tracking-wider whitespace-nowrap ml-2">
                 {format(new Date(upcomingMeeting.meeting_date), 'd MMMM', { locale: dateLocale })}

@@ -29,7 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user ? `profile_${user.id}` : null,
     async () => {
       const selectColumns =
-        'id, name, username, avatar_url, role, provider, language, village, trust_score, badges, created_at'
+        'id, name, username, avatar_url, role, provider, language, village, village_id, trust_score, badges, created_at'
 
       let { data, error } = await supabase
         .from('profiles')
