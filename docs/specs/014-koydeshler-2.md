@@ -87,5 +87,5 @@
 - [x] Модульные тесты справочника сёл, проекции карты, поиска и локализации (`test_pub14.mjs`).
 - [x] `npx tsc -p tsconfig.sw.json --noEmit && npm run build` проходят без ошибок и предупреждений о циклических чанках.
 - [x] Локальная проверка в браузере (`/village-meetings`, карта и поиск, `RU / КъРМ / QRM`, `/micro-yardym`).
-- [ ] Миграция `20261228_koydeshler_v2_trust_and_reports.sql` применена через GitHub Actions до открытия/мерджа PR.
+- [x] Миграция `20261228_koydeshler_v2_trust_and_reports.sql` применена через GitHub Actions до открытия/мерджа PR (run `52305227624`).
 - [x] Обновлён статус `PUB-14` в `docs/ROADMAP.md`.
