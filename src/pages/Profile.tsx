@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Settings, Bell, Shield, LogOut, ChevronRight, Globe, Heart, Star, Activity, Camera, CheckCheck, Loader2, Eye, EyeOff } from 'lucide-react';
+import { User, Settings, Bell, Shield, LogOut, ChevronRight, Globe, Heart, Star, Activity, Camera, CheckCheck, Loader2, Eye, EyeOff, MapPin } from 'lucide-react';
+import { mutate } from 'swr';
 import { useAuth } from '../hooks/useAuth';
 import { useOwnPatronMembership } from '../hooks/useSupportConfig';
+import { useVillageCounts, useVillageMemberCount, VILLAGE_COUNTS_SWR_KEY } from '../hooks/useVillageCounts';
 import { supabase } from '../lib/supabase';
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '../components/ui/Skeleton';
@@ -10,6 +12,8 @@ import { toast } from 'sonner';
 import { reachGoal } from '../lib/analytics';
 import { AppLanguage, normalizeAppLanguage } from '../lib/crhTranslit';
 import { formatLocalizedNumber, formatShortDate } from '../lib/dateLocales';
+import { formatVillageDisplayName, getVillageById } from '../data/villages';
+import VillagePickerDialog, { VillageSelection } from '../components/VillagePickerDialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../components/ui/dialog';
 import { Button } from '../components/ui/button';
 
@@ -26,7 +30,11 @@ function Profile() {
   const navigate = useNavigate();
   const { user, profile, profileError, loading: authLoading, signOut, refreshProfile } = useAuth();
   const { membership: patronMembership, toggleBadgeVisibility } = useOwnPatronMembership(user?.id);
+  const { countsMap: villageCounts } = useVillageCounts();
+  const { count: homeVillageMembers } = useVillageMemberCount(profile?.village_id, profile?.village);
   const [savingPatronBadge, setSavingPatronBadge] = useState(false);
+  const [showVillagePicker, setShowVillagePicker] = useState(false);
+  const [savingVillage, setSavingVillage] = useState(false);
   const [showLogout, setShowLogout] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showNotifSettings, setShowNotifSettings] = useState(false);
@@ -140,6 +148,29 @@ function Profile() {
       }
     }
   };
+
+  const handleSaveVillage = async (selection: VillageSelection | null) => {
+    if (!user) return;
+    setSavingVillage(true);
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          village: selection ? selection.villageRu : null,
+          village_id: selection ? selection.villageId : null,
+        })
+        .eq('id', user.id);
+      if (error) throw error;
+      reachGoal('profile_village_set', { from_directory: Boolean(selection?.villageId) });
+      await Promise.all([refreshProfile(), mutate(VILLAGE_COUNTS_SWR_KEY)]);
+      toast.success(t('profile.home_village_saved'));
+    } catch (error) {
+      console.error('Error updating home village:', error);
+      toast.error(t('profile.home_village_error'));
+    } finally {
+      setSavingVillage(false);
+    }
+  };
   
   const [stats, setStats] = useState({
     helpResponses: 0,
@@ -191,10 +222,20 @@ function Profile() {
             if (!b || !b.id) continue;
             badgeMap.set(b.id, {
               id: b.id,
-              name: b.id === 'patron' ? t('profile.badges_list.patron.name') : (b.name || b.id),
+              name:
+                b.id === 'patron'
+                  ? t('profile.badges_list.patron.name')
+                  : b.id === 'verified_organizer'
+                    ? t('profile.badges_list.verified_organizer.name')
+                    : (b.name || b.id),
               icon: ICON_MAP[b.icon || ''] || Shield,
               color: BADGE_COLORS[b.id] || 'text-gray-500 bg-gray-50 border-gray-200',
-              description: b.id === 'patron' ? t('profile.badges_list.patron.desc') : (b.desc || b.description || '')
+              description:
+                b.id === 'patron'
+                  ? t('profile.badges_list.patron.desc')
+                  : b.id === 'verified_organizer'
+                    ? t('profile.badges_list.verified_organizer.desc')
+                    : (b.desc || b.description || '')
             });
           }
         }
@@ -590,6 +631,62 @@ function Profile() {
         </div>
       )}
 
+      {/* Home Village (Koydeshler) */}
+      <div className="px-4 pb-4">
+        <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center flex-shrink-0">
+                <MapPin className="w-5 h-5 text-emerald-600" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-bold text-gray-800 text-sm">{t('profile.home_village_title')}</h3>
+                {(() => {
+                  const linkedVillage = getVillageById(profile.village_id);
+                  const villageLabel = linkedVillage
+                    ? formatVillageDisplayName(linkedVillage, i18n.language)
+                    : profile.village;
+                  return villageLabel ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            profile.village_id
+                              ? `/village-meetings?village=${encodeURIComponent(profile.village_id)}`
+                              : '/village-meetings'
+                          )
+                        }
+                        className="text-sm font-semibold text-emerald-700 hover:underline mt-0.5 text-left"
+                      >
+                        {villageLabel}
+                      </button>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {t('profile.home_village_members', { count: homeVillageMembers })}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-gray-500 mt-0.5">{t('profile.home_village_empty')}</p>
+                  );
+                })()}
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={savingVillage}
+              onClick={() => setShowVillagePicker(true)}
+              className="flex-shrink-0"
+            >
+              {profile.village || profile.village_id
+                ? t('profile.home_village_change')
+                : t('profile.home_village_choose')}
+            </Button>
+          </div>
+        </div>
+      </div>
+
       {/* Telegram Link Section */}
       <div className="px-4 pb-4">
         <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
@@ -825,6 +922,16 @@ function Profile() {
           </Button>
         </DialogContent>
       </Dialog>
+
+      <VillagePickerDialog
+        open={showVillagePicker}
+        onOpenChange={setShowVillagePicker}
+        selectedVillageId={profile.village_id}
+        villageCounts={villageCounts}
+        allowClear={Boolean(profile.village || profile.village_id)}
+        onSelect={(selection) => handleSaveVillage(selection)}
+        onClear={() => handleSaveVillage(null)}
+      />
     </div>
   );
 }

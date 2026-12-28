@@ -5,6 +5,7 @@ import { ChevronLeft, MapPin, Calendar, Users, Bell, BellOff, Heart, ExternalLin
 import { format } from 'date-fns';
 import { getDateFnsLocale, formatLocalizedNumber } from '../lib/dateLocales';
 import { pickLocalizedText } from '../lib/crhTranslit';
+import { formatDistrictName, formatVillageDisplayName, getDistrictById, getVillageById } from '../data/villages';
 import { useMeetingDetail, useMeetings } from '../hooks/useMeetings';
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
@@ -12,6 +13,8 @@ import { getSafePaymentUrl, isValidOptionalPaymentUrl, normalizePaymentUrl } fro
 import { toast } from 'sonner';
 import { reachGoal } from '../lib/analytics';
 import CommentsThread from '../components/CommentsThread';
+import { VerifiedFundBadge, VerifiedOrganizerBadge } from '../components/TrustBadges';
+import FundPhotoReportsSection from '../components/FundPhotoReportsSection';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -138,8 +141,28 @@ function MeetingDetail() {
         </button>
         <div className="flex items-start justify-between">
           <div>
-            <h1 className="text-xl font-bold text-gray-800">{pickLocalizedText(meeting.village, meeting.village_crh, i18n.language)}</h1>
-            <p className="text-sm text-gray-500">{t('meetings.organizer')}: {meeting.organizer}</p>
+            {(() => {
+              const linked = getVillageById(meeting.village_id);
+              const district = linked ? getDistrictById(linked.districtId) : null;
+              return (
+                <>
+                  <h1 className="text-xl font-bold text-gray-800">
+                    {linked
+                      ? formatVillageDisplayName(linked, i18n.language)
+                      : pickLocalizedText(meeting.village, meeting.village_crh, i18n.language)}
+                  </h1>
+                  {district && (
+                    <p className="text-xs text-emerald-700 font-medium mt-0.5">
+                      {formatDistrictName(district, i18n.language)}
+                    </p>
+                  )}
+                </>
+              );
+            })()}
+            <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+              <p className="text-sm text-gray-500">{t('meetings.organizer')}: {meeting.organizer}</p>
+              <VerifiedOrganizerBadge verified={meeting.organizer_verified} compact={false} />
+            </div>
             {days !== null && days > 0 && (
               <div className="mt-2 inline-block bg-emerald-50 text-emerald-700 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-emerald-100">
                 {t('meetings.days_left', { count: days })}
@@ -274,6 +297,18 @@ function MeetingDetail() {
               <p className="text-sm text-gray-600 mb-3 bg-emerald-50 rounded-lg p-3">{meeting.fund_instructions}</p>
             )}
 
+            {(meeting.fund_verified || safeFundUrl) && (
+              <div className="mb-3">
+                <VerifiedFundBadge
+                  variant="detail"
+                  verified={meeting.fund_verified}
+                  hasPaymentUrl={Boolean(safeFundUrl)}
+                  verifiedAt={meeting.fund_verified_at}
+                  note={meeting.fund_verification_note}
+                />
+              </div>
+            )}
+
             {safeFundUrl ? (
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
@@ -295,6 +330,17 @@ function MeetingDetail() {
               <p className="text-sm text-gray-400 text-center py-2">{t('meetings.fund_no_link')}</p>
             ) : null}
           </div>
+        )}
+
+        {/* Fundraiser Photo Reports */}
+        {id && (meeting.fund_goal || safeFundUrl || canEdit || (meeting.photo_reports_count ?? 0) > 0) && (
+          <FundPhotoReportsSection
+            targetType="meeting"
+            targetId={id}
+            userId={user?.id}
+            canUpload={canEdit}
+            isStaff={Boolean(isStaff)}
+          />
         )}
 
         {/* Participants */}
@@ -406,6 +452,13 @@ function MeetingDetail() {
                 placeholder="https://pay.cloudtips.ru/p/..."
                 onChange={e => setFundForm((f: any) => ({ ...f, fund_cloudtips_url: e.target.value }))}
               />
+              {!isStaff &&
+                meeting.fund_verified &&
+                fundForm.fund_cloudtips_url.trim() !== (meeting.fund_cloudtips_url ?? '').trim() && (
+                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                    {t('meetings.url_reset_warning')}
+                  </p>
+                )}
             </div>
             <div className="space-y-1">
               <Label>{t('meetings.fund_instructions_label')}</Label>

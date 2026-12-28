@@ -64,8 +64,23 @@ export function useMeetings(userId?: string | null) {
     
     // Очищаем данные от undefined и системных полей, которые нельзя обновлять
     const cleanUpdates: any = {};
+    const READONLY_FIELDS = new Set([
+      'attendees_count',
+      'subscribers_count',
+      'fund_progress',
+      'photo_reports_count',
+      'organizer_verified',
+      'fund_verified',
+      'fund_verified_by',
+      'fund_verified_at',
+      'fund_verification_note',
+      'created_at',
+      'updated_at',
+      'author',
+      'responses_count',
+    ])
     Object.entries(updates).forEach(([key, value]) => {
-      if (value !== undefined && !['attendees_count', 'subscribers_count', 'fund_progress', 'created_at', 'author'].includes(key)) {
+      if (value !== undefined && !READONLY_FIELDS.has(key)) {
         cleanUpdates[key] = value;
       }
     });

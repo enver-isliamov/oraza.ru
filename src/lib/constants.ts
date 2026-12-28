@@ -1,11 +1,12 @@
-import { Shield, Heart, Star, Activity, Award } from 'lucide-react';
+import { Shield, Heart, Star, Activity, Award, BadgeCheck } from 'lucide-react';
 
 export const ICON_MAP: Record<string, any> = {
   Shield,
   Heart,
   Star,
   Activity,
-  Award
+  Award,
+  BadgeCheck,
 };
 
 export const BADGE_COLORS: Record<string, string> = {
@@ -18,4 +19,5 @@ export const BADGE_COLORS: Record<string, string> = {
   organizer: 'text-amber-500 bg-amber-50 border-amber-200',
   active: 'text-blue-500 bg-blue-50 border-blue-200',
   patron: 'text-amber-700 bg-amber-50 border-amber-200',
+  verified_organizer: 'text-sky-700 bg-sky-50 border-sky-200',
 };

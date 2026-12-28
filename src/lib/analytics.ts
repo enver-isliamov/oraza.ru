@@ -25,6 +25,11 @@ export type AnalyticsGoal =
   | 'support_report_opened'
   | 'patron_badge_toggled'
   | 'language_changed'
+  | 'village_directory_opened'
+  | 'village_map_selected'
+  | 'profile_village_set'
+  | 'fund_photo_report_uploaded'
+  | 'fund_photo_report_viewed'
 
 type MetrikaFn = (...args: unknown[]) => void
 

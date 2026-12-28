@@ -235,6 +235,12 @@ const LATN_TO_CYRL_DICT: Record<string, string> = {
   qullanıcılar: 'къулланыджылар',
   idare: 'идаре',
   idaresi: 'идареси',
+  yandex: 'яндекс',
+  harita: 'харита',
+  haritası: 'харитасы',
+  haritaları: 'хариталары',
+  fotoesabat: 'фотоэсабат',
+  fotoesabatlı: 'фотоэсабатлы',
 }
 
 const CYRL_TO_LATN_DICT: Record<string, string> = (() => {

@@ -22,6 +22,8 @@ import { useHelpRequests } from '../hooks/useHelpRequests'
 import { getSafePaymentUrl } from '../lib/urlValidation'
 import { reachGoal } from '../lib/analytics'
 import CommentsThread from '../components/CommentsThread'
+import { VerifiedFundBadge, VerifiedOrganizerBadge } from '../components/TrustBadges'
+import FundPhotoReportsSection from '../components/FundPhotoReportsSection'
 import { Skeleton } from '../components/ui/Skeleton'
 import { Button } from '../components/ui/button'
 import { Textarea } from '../components/ui/textarea'
@@ -38,7 +40,7 @@ export default function YardymDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { t } = useTranslation()
-  const { user } = useAuth()
+  const { user, profile } = useAuth()
   const { respond, closeRequest } = useHelpRequests()
 
   const { data: request, isLoading } = useSWR<HelpRequestRow | null>(
@@ -266,14 +268,27 @@ export default function YardymDetail() {
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 text-sm text-gray-600">
-            <MapPin className="w-4 h-4 text-rose-400 flex-shrink-0" />
-            <span>{request.location}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 text-sm text-gray-600">
+              <MapPin className="w-4 h-4 text-rose-400 flex-shrink-0" />
+              <span>{request.location}</span>
+            </div>
+            <VerifiedOrganizerBadge verified={request.organizer_verified} />
           </div>
 
           <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">
             {request.description}
           </p>
+
+          {(request.fund_verified || safePaymentUrl) && (
+            <VerifiedFundBadge
+              variant="detail"
+              verified={request.fund_verified}
+              hasPaymentUrl={Boolean(safePaymentUrl)}
+              verifiedAt={request.fund_verified_at}
+              note={request.fund_verification_note}
+            />
+          )}
 
           <div className="space-y-2 pt-1">
             {request.contact_phone && (
@@ -346,6 +361,17 @@ export default function YardymDetail() {
             </div>
           )}
         </div>
+
+        {/* Photo reports & receipts */}
+        {(request.type === 'money' || safePaymentUrl || isAuthor || profile?.role === 'admin' || profile?.role === 'moderator' || (request.photo_reports_count ?? 0) > 0) && (
+          <FundPhotoReportsSection
+            targetType="help_request"
+            targetId={request.id}
+            userId={user?.id}
+            canUpload={Boolean(user && (isAuthor || profile?.role === 'admin' || profile?.role === 'moderator'))}
+            isStaff={profile?.role === 'admin' || profile?.role === 'moderator'}
+          />
+        )}
 
         {/* Inline discussion thread */}
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
