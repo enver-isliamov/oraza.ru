@@ -25,6 +25,7 @@ import { VerifiedFundBadge, PhotoReportBadge } from '../components/TrustBadges'
 import { formatVillageDisplayName, getVillageById } from '../data/villages'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { useSeoMeta } from '../hooks/useSeoMeta'
 import { STATIC_SEO_ROUTES } from '../lib/seo'
 
@@ -95,7 +96,7 @@ export default function Home() {
       }
     } else {
       navigator.clipboard.writeText(window.location.origin)
-      alert(t('home.share_alert'))
+      toast.success(t('home.share_alert'))
     }
   }
 

@@ -33,6 +33,12 @@ export type AnalyticsGoal =
   | 'meeting_shared'
   | 'prayer_schedule_shared'
   | 'city_seo_page_viewed'
+  | 'login_yandex_click'
+  | 'ritual_checklist_toggled'
+  | 'ritual_dua_played'
+  | 'masters_catalog_opened'
+  | 'master_submitted'
+  | 'master_contact_click'
 
 type MetrikaFn = (...args: unknown[]) => void
 

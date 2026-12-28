@@ -48,6 +48,8 @@ jobs:
       INTERNAL_FUNCTION_SECRET: ${{ secrets.INTERNAL_FUNCTION_SECRET }}
       TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      YANDEX_CLIENT_ID: ${{ secrets.YANDEX_CLIENT_ID }}
+      YANDEX_CLIENT_SECRET: ${{ secrets.YANDEX_CLIENT_SECRET }}
       SITE_URL: https://oraza.ru
       VAPID_SUBJECT: mailto:support@oraza.ru
       MIGRATION_FILE: ${{ inputs.migration_file }}
@@ -95,6 +97,8 @@ jobs:
           internal_secret = os.environ.get("INTERNAL_FUNCTION_SECRET", "")
           webhook_secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "")
           bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+          yandex_client_id = os.environ.get("YANDEX_CLIENT_ID", "").strip()
+          yandex_client_secret = os.environ.get("YANDEX_CLIENT_SECRET", "").strip()
 
           if not internal_secret:
               print("::error::Missing required GitHub secret: INTERNAL_FUNCTION_SECRET")
@@ -111,6 +115,9 @@ jobs:
           ]
           if bot_token:
               secrets.append({"name": "TELEGRAM_BOT_TOKEN", "value": bot_token})
+          if yandex_client_id and yandex_client_secret:
+              secrets.append({"name": "YANDEX_CLIENT_ID", "value": yandex_client_id})
+              secrets.append({"name": "YANDEX_CLIENT_SECRET", "value": yandex_client_secret})
 
           names = [s["name"] for s in secrets]
           req = urllib.request.Request(
@@ -140,7 +147,7 @@ jobs:
       - name: Deploy Edge Functions
         if: ${{ inputs.deploy_functions }}
         run: |
-          for fn in telegram-bot send-push; do
+          for fn in telegram-bot send-push yandex-auth; do
             tmp_log="$(mktemp)"
             if supabase functions deploy "$fn" --no-verify-jwt --use-api --yes --remote="$SUPABASE_PROJECT_REF" >"$tmp_log" 2>&1; then
               echo "Deployed ${fn}."
