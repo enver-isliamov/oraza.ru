@@ -4,7 +4,7 @@
 
 - **ID задачи:** `PUB-16`
 - **Размер:** `L`
-- **Статус:** `in_progress`
+- **Статус:** `done`
 - **Волна:** 4
 - **Ветка / PR:** `feat/pub-16-seo-og-and-twa` / PR #26
 - **Зависимости:** `PUB-04`, `PUB-05`, `PUB-08`
@@ -91,9 +91,9 @@
 
 ## 7. План проверки и ручной чек-лист деплоя
 
-- [ ] `npx tsc -p tsconfig.sw.json --noEmit && npm run build` проходит без ошибок.
-- [ ] Сгенерированы 22 пререндеренные HTML-страницы в `dist/` и обновлён `public/sitemap.xml`.
-- [ ] Автотестами проверены `/api/og`, `/api/meta`, совпадение `api/_lib/prayerCalc.js` с `src/lib/prayerEngine.ts` и `twa/scripts/update-assetlinks.mjs`.
-- [ ] Визуально проверены сгенерированные PNG-карточки `1200×630` и превью в headless-браузере (`/prayer-times/bakhchysarai`, `/village-meetings`, кнопки «Поделиться»).
-- [ ] Миграция `20261229_codex_fixes_villages_and_storage.sql` применена через `Deploy Supabase` (GitHub Actions run: _ожидает запуска_).
-- [ ] Обновлён статус `PUB-16` в `docs/ROADMAP.md`.
+- [x] `npx tsc -p tsconfig.sw.json --noEmit && npm run build` проходит без ошибок.
+- [x] Сгенерированы 22 пререндеренные HTML-страницы в `dist/` и обновлён `public/sitemap.xml`.
+- [x] Автотестами проверены `/api/og`, `/api/meta`, совпадение `api/_lib/prayerCalc.js` с `src/lib/prayerEngine.ts` и `twa/scripts/update-assetlinks.mjs`.
+- [x] Визуально проверены сгенерированные PNG-карточки `1200×630` и превью в headless-браузере (`/prayer-times/bakhchysarai`, `/prayer-times`, `/village-meetings`, кнопки «Поделиться»).
+- [x] Миграция `20261229_codex_fixes_villages_and_storage.sql` применена через `Deploy Supabase` (GitHub Actions run `52397279856`, `success`).
+- [x] Обновлён статус `PUB-16` в `docs/ROADMAP.md`.
