@@ -1,7 +1,10 @@
+import { useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, BookOpen } from 'lucide-react';
 import { useRitualDetail } from '../hooks/useRituals';
+import { useSeoMeta } from '../hooks/useSeoMeta';
+import { STATIC_SEO_ROUTES } from '../lib/seo';
 import { pickLocalizedText } from '../lib/crhTranslit';
 
 function RitualDetail() {
@@ -9,6 +12,20 @@ function RitualDetail() {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const { ritual, steps, loading } = useRitualDetail(id ?? '');
+  const ritualSeo = useMemo(
+    () =>
+      ritual
+        ? {
+            title: `${ritual.title} — Обрядовый гид | ORAZA`,
+            description: ritual.subtitle || STATIC_SEO_ROUTES['/rituals'].description,
+            canonicalPath: `/rituals/${ritual.id}`,
+            ogImage: STATIC_SEO_ROUTES['/rituals'].ogImage,
+            ogType: 'article' as const,
+          }
+        : null,
+    [ritual]
+  );
+  useSeoMeta(ritualSeo);
 
   if (loading) {
     return (

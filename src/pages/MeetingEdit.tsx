@@ -5,6 +5,7 @@ import { ChevronLeft, Save, Trash2, MapPin } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useVillageCounts } from '../hooks/useVillageCounts'
+import { cleanupFundReportFiles } from '../hooks/useFundPhotoReports'
 import { isValidOptionalPaymentUrl, normalizePaymentUrl } from '../lib/urlValidation'
 import { formatVillageDisplayName, getVillageById } from '../data/villages'
 import VillagePickerDialog from '../components/VillagePickerDialog'
@@ -123,6 +124,7 @@ export default function MeetingEdit() {
 
   const handleDelete = async () => {
     if (!confirm(t('meetings.delete_confirm'))) return
+    await cleanupFundReportFiles('meeting', id!)
     const { error } = await supabase.from('meetings').delete().eq('id', id!)
     if (error) {
       toast.error(t('meetings.delete_error'))

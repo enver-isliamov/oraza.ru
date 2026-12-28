@@ -9,6 +9,8 @@ import { mutate } from 'swr';
 import { useMeetings } from '../hooks/useMeetings';
 import { useAuth } from '../hooks/useAuth';
 import { useVillageCounts, VILLAGE_COUNTS_SWR_KEY } from '../hooks/useVillageCounts';
+import { useSeoMeta } from '../hooks/useSeoMeta';
+import { STATIC_SEO_ROUTES } from '../lib/seo';
 import { MeetingRow, supabase } from '../lib/supabase';
 import { getSafePaymentUrl, isValidOptionalPaymentUrl, normalizePaymentUrl } from '../lib/urlValidation';
 import {
@@ -41,6 +43,8 @@ type FilterChip = 'all' | 'my_village' | 'verified' | 'with_reports';
 
 function VillageMeetings() {
   const { t, i18n } = useTranslation();
+  const seo = STATIC_SEO_ROUTES['/village-meetings'];
+  useSeoMeta({ title: seo.title, description: seo.description, canonicalPath: seo.path, ogImage: seo.ogImage });
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, profile, refreshProfile } = useAuth();

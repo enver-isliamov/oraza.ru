@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { format } from 'date-fns'
@@ -19,6 +19,8 @@ import { toast } from 'sonner'
 import { HelpRequestRow, supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useHelpRequests } from '../hooks/useHelpRequests'
+import { useSeoMeta } from '../hooks/useSeoMeta'
+import { SITE_ORIGIN } from '../lib/seo'
 import { getSafePaymentUrl } from '../lib/urlValidation'
 import { reachGoal } from '../lib/analytics'
 import CommentsThread from '../components/CommentsThread'
@@ -58,6 +60,19 @@ export default function YardymDetail() {
       return (data as HelpRequestRow | null) ?? null
     }
   )
+
+  const yardymSeo = useMemo(() => {
+    if (!request) return null
+    const prefix = request.urgency === 'urgent' ? 'СРОЧНО: ' : ''
+    return {
+      title: `${prefix}${request.title} | Микро-Ярдым · ORAZA`,
+      description: [request.location, request.description].filter(Boolean).join(' · ') || 'Взаимопомощь сообщества на ORAZA.',
+      canonicalPath: `/yardym/${request.id}`,
+      ogImage: `${SITE_ORIGIN}/api/og?type=yardym&id=${encodeURIComponent(request.id)}`,
+      ogType: 'article' as const,
+    }
+  }, [request])
+  useSeoMeta(yardymSeo)
 
   const [hasResponded, setHasResponded] = useState(false)
   const [showRespondDialog, setShowRespondDialog] = useState(false)

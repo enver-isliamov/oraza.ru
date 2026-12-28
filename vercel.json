@@ -1,5 +1,51 @@
 {
-  "rewrites": [{ "source": "/((?!assets/).*)", "destination": "/index.html" }],
+  "rewrites": [
+    {
+      "source": "/meetings/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*([Tt]elegram[Bb]ot|[Ww]hats[Aa]pp|vk[Ss]hare|[Vv][Kk][Ee]xternal|facebookexternalhit|[Ff]acebot|[Tt]witterbot|[Vv]iber|[Gg]ooglebot|[Yy]andex|[Bb]ingbot|[Bb]ingpreview|[Dd]iscordbot|[Ss]lackbot|[Oo]dnoklassniki|Mail\\.RU_Bot|[Ll]inked[Ii]n[Bb]ot|[Aa]pplebot|[Dd]uck[Dd]uck[Bb]ot|[Mm]ax[Bb]ot).*"
+        }
+      ],
+      "destination": "/api/meta?type=meeting&id=:id"
+    },
+    {
+      "source": "/yardym/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*([Tt]elegram[Bb]ot|[Ww]hats[Aa]pp|vk[Ss]hare|[Vv][Kk][Ee]xternal|facebookexternalhit|[Ff]acebot|[Tt]witterbot|[Vv]iber|[Gg]ooglebot|[Yy]andex|[Bb]ingbot|[Bb]ingpreview|[Dd]iscordbot|[Ss]lackbot|[Oo]dnoklassniki|Mail\\.RU_Bot|[Ll]inked[Ii]n[Bb]ot|[Aa]pplebot|[Dd]uck[Dd]uck[Bb]ot|[Mm]ax[Bb]ot).*"
+        }
+      ],
+      "destination": "/api/meta?type=yardym&id=:id"
+    },
+    {
+      "source": "/micro-yardym/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*([Tt]elegram[Bb]ot|[Ww]hats[Aa]pp|vk[Ss]hare|[Vv][Kk][Ee]xternal|facebookexternalhit|[Ff]acebot|[Tt]witterbot|[Vv]iber|[Gg]ooglebot|[Yy]andex|[Bb]ingbot|[Bb]ingpreview|[Dd]iscordbot|[Ss]lackbot|[Oo]dnoklassniki|Mail\\.RU_Bot|[Ll]inked[Ii]n[Bb]ot|[Aa]pplebot|[Dd]uck[Dd]uck[Bb]ot|[Mm]ax[Bb]ot).*"
+        }
+      ],
+      "destination": "/api/meta?type=yardym&id=:id"
+    },
+    {
+      "source": "/rituals/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*([Tt]elegram[Bb]ot|[Ww]hats[Aa]pp|vk[Ss]hare|[Vv][Kk][Ee]xternal|facebookexternalhit|[Ff]acebot|[Tt]witterbot|[Vv]iber|[Gg]ooglebot|[Yy]andex|[Bb]ingbot|[Bb]ingpreview|[Dd]iscordbot|[Ss]lackbot|[Oo]dnoklassniki|Mail\\.RU_Bot|[Ll]inked[Ii]n[Bb]ot|[Aa]pplebot|[Dd]uck[Dd]uck[Bb]ot|[Mm]ax[Bb]ot).*"
+        }
+      ],
+      "destination": "/api/meta?type=ritual&id=:id"
+    },
+    { "source": "/((?!assets/|api/|\\.well-known/).*)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/",
@@ -14,9 +60,34 @@
       ]
     },
     {
+      "source": "/(prayer-times|ramadan|ethno-calendar|rituals|micro-yardym|village-meetings|support|privacy|terms)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/prayer-times/:city",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
       "source": "/assets/(.*)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/og-default.png",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400" }
+      ]
+    },
+    {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" }
       ]
     },
     {

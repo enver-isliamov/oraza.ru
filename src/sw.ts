@@ -63,7 +63,7 @@ registerRoute(
       return fallback ?? Response.error()
     },
     {
-      denylist: [/^\/api\//, /^\/assets\//, /\/[^/?]+\.[^/]+$/],
+      denylist: [/^\/api\//, /^\/assets\//, /^\/\.well-known\//, /\/[^/?]+\.[^/]+$/],
     }
   )
 )
