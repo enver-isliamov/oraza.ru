@@ -114,4 +114,45 @@ describe('Masters 2.0 review anti-fraud validation & Wave 5 regression checks', 
     assert.match(fnBody, /storageError/)
     assert.doesNotMatch(fnBody, /\.catch\(\(\) => undefined\)/)
   })
+
+  it('aborts master deletion on cleanup failure and drains cleanup queue globally after delete and in admin', () => {
+    const hookSrc = fs.readFileSync(path.join(REPO, 'src/hooks/useMasterExtras.ts'), 'utf8')
+    const cleanupStart = hookSrc.indexOf('export async function cleanupMasterPortfolioFiles')
+    assert.ok(cleanupStart >= 0, 'cleanupMasterPortfolioFiles not found')
+    const cleanupEnd = hookSrc.indexOf('\nexport ', cleanupStart + 1)
+    const cleanupBody = hookSrc.slice(cleanupStart, cleanupEnd > cleanupStart ? cleanupEnd : hookSrc.length)
+    assert.match(cleanupBody, /Promise<\{\s*error:\s*Error \| null\s*\}>/)
+    assert.match(cleanupBody, /return\s*\{\s*error:\s*new Error\(removeError\.message\)\s*\}/)
+    assert.doesNotMatch(cleanupBody, /\bcatch\s*\{/)
+
+    const drainStart = hookSrc.indexOf('export async function drainMasterPortfolioCleanupQueue')
+    assert.ok(drainStart >= 0, 'drainMasterPortfolioCleanupQueue not found')
+    const drainEnd = hookSrc.indexOf('\nexport ', drainStart + 1)
+    const drainBody = hookSrc.slice(drainStart, drainEnd > drainStart ? drainEnd : hookSrc.length)
+    assert.match(drainBody, /master_portfolio_storage_cleanup_queue/)
+    assert.match(drainBody, /\.limit\(100\)/)
+    assert.doesNotMatch(drainBody, /\.eq\('master_id'/)
+
+    const mastersSrc = fs.readFileSync(path.join(REPO, 'src/hooks/useMasters.ts'), 'utf8')
+    const delStart = mastersSrc.indexOf('export async function deleteMaster')
+    assert.ok(delStart >= 0, 'deleteMaster not found')
+    const delBody = mastersSrc.slice(delStart)
+    assert.match(delBody, /const\s*\{\s*error:\s*cleanupError\s*\}\s*=\s*await cleanupMasterPortfolioFiles\(id\)/)
+    assert.match(delBody, /if\s*\(cleanupError\)\s*\{\s*return\s*\{\s*error:\s*cleanupError\s*\}/)
+    assert.match(delBody, /drainMasterPortfolioCleanupQueue\(\)/)
+
+    const adminSrc = fs.readFileSync(path.join(REPO, 'src/components/AdminMastersTab.tsx'), 'utf8')
+    assert.match(adminSrc, /drainMasterPortfolioCleanupQueue\(\)/)
+  })
+
+  it('keeps URL-change guard synchronized across both Wave 5 SQL migrations', () => {
+    for (const rel of [
+      'supabase/migrations/20261230_wave5_reminders_and_admin_alerts.sql',
+      'supabase/migrations/20261230_wave5_masters_v2_and_fixes.sql',
+    ]) {
+      const sql = fs.readFileSync(path.join(REPO, rel), 'utf8')
+      assert.match(sql, /NEW\.fund_cloudtips_url IS DISTINCT FROM OLD\.fund_cloudtips_url/, rel)
+      assert.match(sql, /CREATE TRIGGER on_meeting_fund_staff_alert[\s\S]*ON public\.meetings/, rel)
+    }
+  })
 })

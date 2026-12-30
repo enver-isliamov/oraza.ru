@@ -77,6 +77,19 @@ export const YARDYM_CATEGORY_LABELS = {
   other: 'Взаимопомощь',
 }
 
+export const MASTER_CATEGORY_LABELS = {
+  catering: 'Кейтеринг',
+  venue: 'Залы и локации',
+  photo_video: 'Фото и видео',
+  clothing: 'Одежда',
+  decor: 'Декор',
+  ritual_services: 'Обрядовые услуги',
+  halal_market: 'Халяль-лавки',
+  education: 'Обучение',
+  umrah: 'Умра и поездки',
+  crafts: 'Ремёсла',
+}
+
 export function formatShortRuDate(dateStr) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr ?? ''))
   if (!m) return ''
