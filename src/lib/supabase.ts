@@ -171,6 +171,36 @@ export type CommunityMasterRow = {
   verified_at: string | null
   created_at: string
   updated_at: string
+  rating_avg?: number
+  reviews_count?: number
+  photos_count?: number
+}
+
+export type MasterPortfolioPhotoRow = {
+  id: string
+  master_id: string
+  author_id: string
+  storage_path: string
+  image_url: string
+  caption: string
+  sort_order: number
+  created_at: string
+}
+
+export type MasterReviewRow = {
+  id: string
+  master_id: string
+  author_id: string
+  rating: number
+  comment: string
+  status: 'pending' | 'approved' | 'rejected'
+  moderator_note: string | null
+  moderated_by: string | null
+  moderated_at: string | null
+  created_at: string
+  updated_at: string
+  author?: { name: string; avatar_url: string | null } | null
+  master?: { id: string; title: string; city: string } | null
 }
 
 export type PrayerReminderSettingsRow = {

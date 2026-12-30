@@ -1,5 +1,6 @@
 import useSWR, { mutate } from 'swr'
 import { CommunityMasterRow, MasterCategory, supabase } from '../lib/supabase'
+import { cleanupMasterPortfolioFiles } from './useMasterExtras'
 
 export const APPROVED_MASTERS_SWR_KEY = 'community_masters_approved'
 export const ADMIN_MASTERS_SWR_KEY = 'community_masters_admin'
@@ -56,6 +57,7 @@ export function useApprovedMasters() {
         .eq('status', 'approved')
         .order('is_featured', { ascending: false })
         .order('is_verified', { ascending: false })
+        .order('rating_avg', { ascending: false })
         .order('created_at', { ascending: false })
       if (error) return []
       return (data as CommunityMasterRow[]) ?? []
@@ -174,6 +176,7 @@ export async function moderateMaster(params: {
 }
 
 export async function deleteMaster(id: string, authorId?: string | null) {
+  await cleanupMasterPortfolioFiles(id)
   const { error } = await supabase.from('community_masters').delete().eq('id', id)
   if (!error) {
     await mutate(ADMIN_MASTERS_SWR_KEY)
