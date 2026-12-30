@@ -136,3 +136,39 @@ export type FundPhotoReportRow = {
   amount_rub: number | null
   created_at: string
 }
+
+export type MasterCategory =
+  | 'catering'
+  | 'venue'
+  | 'photo_video'
+  | 'clothing'
+  | 'decor'
+  | 'ritual_services'
+  | 'halal_market'
+  | 'education'
+  | 'umrah'
+  | 'crafts'
+
+export type CommunityMasterRow = {
+  id: string
+  author_id: string | null
+  title: string
+  category: MasterCategory
+  city: string
+  village_id: string | null
+  description: string
+  price_hint: string | null
+  contact_phone: string | null
+  telegram_handle: string | null
+  website_url: string | null
+  ritual_tags: string[]
+  halal_verified: boolean
+  is_verified: boolean
+  is_featured: boolean
+  status: 'pending' | 'approved' | 'rejected'
+  verification_note: string | null
+  verified_by: string | null
+  verified_at: string | null
+  created_at: string
+  updated_at: string
+}

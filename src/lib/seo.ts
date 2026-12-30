@@ -137,6 +137,19 @@ export const STATIC_SEO_ROUTES: Record<string, StaticSeoRoute> = {
     noscriptBody:
       'Практические памятки и последовательность традиционных крымскотатарских обрядов для семьи и сообщества.',
   },
+  '/masters': {
+    path: '/masters',
+    section: 'masters',
+    title: 'Мастера сообщества — халяль-каталог и локальные специалисты | ORAZA',
+    description:
+      'Проверенные халяль-мастера и сервисы в Крыму: повара, кейтеринг, банкетные залы, фото/видео, ателье, ремесленники и обучение.',
+    changefreq: 'weekly',
+    priority: '0.8',
+    ogImage: `${SITE_ORIGIN}/api/og?type=default&section=masters`,
+    noscriptTitle: 'Мастера сообщества ORAZA',
+    noscriptBody:
+      'Каталог локальных мастеров и проверенных халяль-сервисов для Никяха, Суннат-тоя, Курбан-байрама и семейных праздников.',
+  },
   '/micro-yardym': {
     path: '/micro-yardym',
     section: 'micro-yardym',

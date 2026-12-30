@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Users, Shield, Settings, BarChart3, ChevronLeft, Edit, Trash2, Plus, X, Check, Save, BookOpen, ToggleRight, ChevronRight, ArrowUp, ArrowDown, Heart, BadgeCheck, ShieldCheck, Camera } from 'lucide-react'
+import { Users, Shield, Settings, BarChart3, ChevronLeft, Edit, Trash2, Plus, X, Check, Save, BookOpen, ToggleRight, ChevronRight, ArrowUp, ArrowDown, Heart, BadgeCheck, ShieldCheck, Camera, Store } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useFeatureToggles, FeatureToggleKey } from '../hooks/useFeatureToggles'
 import AdminSupportTab from '../components/AdminSupportTab'
+import AdminMastersTab from '../components/AdminMastersTab'
 import { ACTIVE_PATRONS_COUNT_SWR_KEY } from '../hooks/useSupportConfig'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../components/ui/dialog'
 import { Button } from '../components/ui/button'
@@ -13,7 +14,7 @@ import { Textarea } from '../components/ui/textarea'
 import useSWR, { mutate } from 'swr'
 import { toast } from 'sonner'
 
-type Tab = 'stats' | 'users' | 'events' | 'help' | 'meetings' | 'rituals' | 'support' | 'settings' | 'moderation'
+type Tab = 'stats' | 'users' | 'events' | 'help' | 'meetings' | 'rituals' | 'masters' | 'support' | 'settings' | 'moderation'
 type UserRow = { id: string; name: string; username?: string | null; avatar_url?: string; role: string; provider?: string; created_at: string }
 type EventRow = { id: string; event_date: string; title: string; title_crh?: string; description?: string; description_crh?: string; type: string }
 type HelpRow  = { id: string; title: string; type: string; urgency: string; status: string; location: string; created_at: string; responses_count?: number; author_id?: string; cloudtips_url?: string; fund_verified?: boolean; fund_verification_note?: string | null; photo_reports_count?: number; organizer_verified?: boolean }
@@ -479,6 +480,7 @@ export default function Admin() {
     { id: 'help'     as Tab, label: t('admin.yardym'),         icon: Shield,    show: true },
     { id: 'meetings' as Tab, label: t('admin.meetings'),       icon: Settings,  show: true },
     { id: 'rituals'  as Tab, label: t('admin.rituals'),        icon: BookOpen,  show: true },
+    { id: 'masters'  as Tab, label: t('admin.masters'),        icon: Store,     show: true },
     { id: 'support'  as Tab, label: t('admin.support'),        icon: Heart,     show: !isModerator },
     { id: 'settings' as Tab, label: t('admin.settings'),     icon: ToggleRight, show: !isModerator },
   ]
@@ -1064,6 +1066,11 @@ export default function Admin() {
           </div>
         )}
 
+        {/* MASTERS */}
+        {!loading && tab === 'masters' && (
+          <AdminMastersTab />
+        )}
+
         {/* SUPPORT & PATRONS CLUB */}
         {!loading && tab === 'support' && !isModerator && (
           <AdminSupportTab userId={user?.id} logAudit={logAudit} />
@@ -1083,6 +1090,7 @@ export default function Admin() {
                   { id: 'yardym', label: 'Микро-Ярдым' },
                   { id: 'calendar', label: 'Этно-календарь' },
                   { id: 'rituals', label: 'Обряды' },
+                  { id: 'masters', label: 'Мастера сообщества' },
                   { id: 'ramadan', label: 'Рамазан-режим' },
                   { id: 'preModeration', label: 'Премодерация Ярдым' }
                 ] as const).map(({ id, label }) => (

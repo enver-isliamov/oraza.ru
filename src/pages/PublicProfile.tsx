@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, MapPin, Star, Shield, MessageCircle, Calendar } from 'lucide-react';
+import { toast } from 'sonner';
 import { supabase, Profile } from '../lib/supabase';
 import { useAuth } from '../hooks/useAuth';
 import { useSeoMeta } from '../hooks/useSeoMeta';
@@ -155,7 +156,7 @@ export default function PublicProfile() {
 
         {user && user.id !== profile.id && (
           <button 
-            onClick={() => alert(t('public_profile.chat_in_dev'))}
+            onClick={() => toast.info(t('public_profile.chat_in_dev'))}
             className="w-full bg-emerald-500 text-white py-3.5 rounded-xl font-semibold flex items-center justify-center gap-2 hover:bg-emerald-600 transition-colors shadow-sm"
           >
             <MessageCircle className="w-5 h-5" />
