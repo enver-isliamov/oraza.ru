@@ -43,6 +43,11 @@ export type AnalyticsGoal =
   | 'prayer_reminder_saved'
   | 'master_photo_uploaded'
   | 'master_review_submitted'
+  | 'master_profile_shared'
+  | 'master_updated'
+  | 'prayer_month_opened'
+  | 'prayer_ics_exported'
+  | 'prayer_calendar_printed'
 
 type MetrikaFn = (...args: unknown[]) => void
 

@@ -42,30 +42,19 @@ export async function cleanupMasterPortfolioFiles(
     return { error: new Error(error.message) }
   }
 
-  const { data: queueData, error: queueError } = await supabase
-    .from('master_portfolio_storage_cleanup_queue')
-    .select('storage_path')
-    .eq('master_id', masterId)
-
-  if (queueError) {
-    return { error: new Error(queueError.message) }
-  }
-
   const photoRows = data ?? []
-  const queueRows = queueData ?? []
+  const photoPaths = [
+    ...new Set(
+      photoRows
+        .map((row) => (typeof row.storage_path === 'string' ? row.storage_path.trim() : ''))
+        .filter(Boolean)
+    ),
+  ]
 
-  const photoPaths = photoRows
-    .map((row) => (typeof row.storage_path === 'string' ? row.storage_path.trim() : ''))
-    .filter(Boolean)
-  const queuedPaths = queueRows
-    .map((row) => (typeof row.storage_path === 'string' ? row.storage_path.trim() : ''))
-    .filter(Boolean)
-  const allPaths = [...new Set([...photoPaths, ...queuedPaths])]
-
-  if (allPaths.length > 0) {
+  if (photoPaths.length > 0) {
     const { error: removeError } = await supabase.storage
       .from(MASTER_PORTFOLIO_BUCKET)
-      .remove(allPaths)
+      .remove(photoPaths)
 
     if (removeError && !/not found|404/i.test(removeError.message)) {
       return { error: new Error(removeError.message) }
@@ -84,14 +73,52 @@ export async function cleanupMasterPortfolioFiles(
     }
   }
 
-  if (queuedPaths.length > 0) {
-    await supabase
-      .from('master_portfolio_storage_cleanup_queue')
-      .delete()
-      .in('storage_path', queuedPaths)
+  return { error: null }
+}
+
+export async function drainMasterPortfolioCleanupQueue(): Promise<{
+  drained: number
+  error: Error | null
+}> {
+  const { data, error } = await supabase
+    .from('master_portfolio_storage_cleanup_queue')
+    .select('storage_path')
+    .limit(100)
+
+  if (error) {
+    return { drained: 0, error: new Error(error.message) }
   }
 
-  return { error: null }
+  const paths = [
+    ...new Set(
+      (data ?? [])
+        .map((row) => (typeof row.storage_path === 'string' ? row.storage_path.trim() : ''))
+        .filter(Boolean)
+    ),
+  ]
+
+  if (paths.length === 0) {
+    return { drained: 0, error: null }
+  }
+
+  const { error: removeError } = await supabase.storage
+    .from(MASTER_PORTFOLIO_BUCKET)
+    .remove(paths)
+
+  if (removeError && !/not found|404/i.test(removeError.message)) {
+    return { drained: 0, error: new Error(removeError.message) }
+  }
+
+  const { error: delQueueError } = await supabase
+    .from('master_portfolio_storage_cleanup_queue')
+    .delete()
+    .in('storage_path', paths)
+
+  if (delQueueError) {
+    return { drained: 0, error: new Error(delQueueError.message) }
+  }
+
+  return { drained: paths.length, error: null }
 }
 
 export function useMasterPhotos(masterId?: string | null) {

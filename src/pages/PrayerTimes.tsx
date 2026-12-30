@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Check,
@@ -42,9 +43,10 @@ import {
 import PrayerCountdown from '../components/PrayerCountdown'
 import CityPickerDialog from '../components/CityPickerDialog'
 import QiblaCompass from '../components/QiblaCompass'
+import MonthlyPrayerTable from '../components/MonthlyPrayerTable'
 import { Button } from '../components/ui/button'
 
-type ActiveTab = 'schedule' | 'qibla'
+type ActiveTab = 'schedule' | 'month' | 'qibla'
 
 function PrayerTimes() {
   const { t, i18n } = useTranslation()
@@ -214,8 +216,15 @@ function PrayerTimes() {
     setActiveTab(tab)
     if (tab === 'qibla') {
       reachGoal('qibla_opened', { city: city.id })
+    } else if (tab === 'month') {
+      reachGoal('prayer_month_opened', { city: city.id })
     }
   }
+
+  const handleSelectMonthDate = useCallback((dateKey: string) => {
+    setSelectedDate(dateKeyToMiddayDate(dateKey))
+    setActiveTab('schedule')
+  }, [])
 
   if (isInvalidRouteCity) {
     return <Navigate to="/prayer-times" replace />
@@ -243,7 +252,7 @@ function PrayerTimes() {
   return (
     <div className="animate-fade-in min-h-screen bg-gray-50 pb-20">
       {/* Top city bar & tabs */}
-      <div className="bg-white px-4 pt-3 pb-3 border-b border-gray-200 space-y-3">
+      <div className="no-print bg-white px-4 pt-3 pb-3 border-b border-gray-200 space-y-3">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -280,30 +289,42 @@ function PrayerTimes() {
           </a>
         </div>
 
-        <div className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl">
+        <div className="grid grid-cols-3 gap-1 p-1 bg-gray-100 rounded-xl">
           <button
             type="button"
             onClick={() => handleTabChange('schedule')}
-            className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-semibold transition-all ${
+            className={`flex items-center justify-center gap-1 py-2 px-1 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
               activeTab === 'schedule'
                 ? 'bg-white text-emerald-700 shadow-sm'
                 : 'text-gray-600 hover:text-gray-900'
             }`}
           >
-            <Clock className="w-4 h-4" />
-            <span>{t('namaz.tab_schedule')}</span>
+            <Clock className="w-3.5 h-3.5 flex-shrink-0" />
+            <span className="truncate">{t('namaz.tab_schedule')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTabChange('month')}
+            className={`flex items-center justify-center gap-1 py-2 px-1 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+              activeTab === 'month'
+                ? 'bg-white text-emerald-700 shadow-sm'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            <CalendarDays className="w-3.5 h-3.5 flex-shrink-0" />
+            <span className="truncate">{t('namaz.tab_month')}</span>
           </button>
           <button
             type="button"
             onClick={() => handleTabChange('qibla')}
-            className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-semibold transition-all ${
+            className={`flex items-center justify-center gap-1 py-2 px-1 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
               activeTab === 'qibla'
                 ? 'bg-white text-emerald-700 shadow-sm'
                 : 'text-gray-600 hover:text-gray-900'
             }`}
           >
-            <Compass className="w-4 h-4" />
-            <span>{t('namaz.tab_qibla')}</span>
+            <Compass className="w-3.5 h-3.5 flex-shrink-0" />
+            <span className="truncate">{t('namaz.tab_qibla')}</span>
           </button>
         </div>
 
@@ -513,6 +534,16 @@ function PrayerTimes() {
             </div>
           </div>
         </>
+      ) : activeTab === 'month' ? (
+        <div className="p-4 print:p-0">
+          <MonthlyPrayerTable
+            city={city}
+            todayDateStr={todayDateStr}
+            initialYear={selectedDate.getFullYear()}
+            initialMonth0={selectedDate.getMonth()}
+            onSelectDate={handleSelectMonthDate}
+          />
+        </div>
       ) : (
         <div className="p-4">
           <QiblaCompass city={city} onOpenCityPicker={() => setCityDialogOpen(true)} />

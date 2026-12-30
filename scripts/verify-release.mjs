@@ -90,6 +90,7 @@ try {
   assertPng(rRamadan.getBody(), 'og-ramadan')
   assertPng(renderOgCardPng({ type: 'meeting', title: 'Ускут — Üsküt', subtitle: '14 января 2027', fundGoal: 100000, fundCurrent: 50000, fundVerified: true }), 'og-meeting')
   assertPng(renderOgCardPng({ type: 'yardym', urgent: true, categoryLabel: 'Донорство', title: 'Срочно нужна кровь', description: 'Тест', district: 'Симферополь', responsesCount: 3 }), 'og-yardym')
+  assertPng(renderOgCardPng({ type: 'master', categoryLabel: 'Кейтеринг', title: 'Халяль-кейтеринг Берекет', description: 'Плов и самса на свадьбу', city: 'Симферополь', priceHint: 'от 5 000 ₽', isVerified: true, halalVerified: true, ratingAvg: 4.9, reviewsCount: 12, photosCount: 4 }), 'og-master')
 
   // 4. Verify /api/meta UUID guard, XSS escaping, and PII exclusion
   console.log('[4/10] Verifying /api/meta security (UUID, XSS, PII)...')
@@ -98,22 +99,41 @@ try {
   await metaHandler({ url: '/api/meta?type=meeting&id=not-a-uuid' }, rBad)
   assert.equal(rBad.statusCode, 200)
   assert.match(String(rBad.getBody()), /section=village-meetings/)
+  const rBadMaster = makeMockRes()
+  await metaHandler({ url: '/api/meta?type=master&id=not-a-uuid' }, rBadMaster)
+  assert.equal(rBadMaster.statusCode, 200)
+  assert.match(String(rBadMaster.getBody()), /section=masters/)
 
   const origFetch = globalThis.fetch
   const origUrl = process.env.VITE_SUPABASE_URL
   const origKey = process.env.VITE_SUPABASE_ANON_KEY
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co'
   process.env.VITE_SUPABASE_ANON_KEY = 'dummy-key'
-  globalThis.fetch = async () => ({
+  globalThis.fetch = async (url) => ({
     ok: true,
-    json: async () => ([{
-      id: '11111111-1111-4111-8111-111111111111',
-      village: 'Ускут <script>alert(1)</script>',
-      meeting_date: '2027-01-14',
-      description: 'Тест </script><img src=x onerror=alert(1)>',
-      organizer_phone: '+79780000000',
-      organizer_email: 'secret@example.com',
-    }]),
+    json: async () => String(url).includes('community_masters')
+      ? ([{
+          id: '22222222-2222-4222-8222-222222222222',
+          title: 'Мастер <script>alert(1)</script>',
+          category: 'catering',
+          city: 'Бахчисарай',
+          description: 'Описание </script><img src=x onerror=alert(1)>',
+          is_verified: true,
+          halal_verified: true,
+          rating_avg: 4.8,
+          reviews_count: 5,
+          photos_count: 3,
+          contact_phone: '+79781112233',
+          telegram_handle: '@secret_master',
+        }])
+      : ([{
+          id: '11111111-1111-4111-8111-111111111111',
+          village: 'Ускут <script>alert(1)</script>',
+          meeting_date: '2027-01-14',
+          description: 'Тест </script><img src=x onerror=alert(1)>',
+          organizer_phone: '+79780000000',
+          organizer_email: 'secret@example.com',
+        }]),
   })
   try {
     const rXss = makeMockRes()
@@ -123,6 +143,15 @@ try {
     assert.equal(html.includes('</script><img'), false)
     assert.equal(html.includes('+79780000000'), false)
     assert.equal(html.includes('secret@example.com'), false)
+
+    const rMaster = makeMockRes()
+    await metaHandler({ url: '/api/meta?type=master&id=22222222-2222-4222-8222-222222222222' }, rMaster)
+    const mHtml = String(rMaster.getBody())
+    assert.equal(mHtml.includes('<script>alert(1)'), false)
+    assert.equal(mHtml.includes('</script><img'), false)
+    assert.equal(mHtml.includes('+79781112233'), false)
+    assert.equal(mHtml.includes('@secret_master'), false)
+    assert.match(mHtml, /LocalBusiness/)
   } finally {
     globalThis.fetch = origFetch
     if (origUrl === undefined) delete process.env.VITE_SUPABASE_URL
@@ -136,7 +165,9 @@ try {
   const vercel = JSON.parse(fs.readFileSync(path.join(REPO, 'vercel.json'), 'utf8'))
   const bots = ['TelegramBot (like TwitterBot)', 'WhatsApp/2.23', 'vkShare; (http://vk.com)', 'facebookexternalhit/1.1', 'Mozilla/5.0 (compatible; Googlebot/2.1)', 'Mozilla/5.0 (compatible; YandexBot/3.0)', 'Discordbot/2.0', 'Viber/18.0', 'Twitterbot/1.0']
   const humans = ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Safari/604.1', 'Mozilla/5.0 (Linux; Android 14) Chrome/131.0.0.0 Mobile Safari/537.36', 'Mozilla/5.0 Firefox/133.0']
-  for (const rw of vercel.rewrites.slice(0, 4)) {
+  const botRewrites = vercel.rewrites.filter((rw) => Array.isArray(rw.has) && rw.has.length > 0)
+  assert.ok(botRewrites.length >= 5, `Expected >= 5 bot rewrites, got ${botRewrites.length}`)
+  for (const rw of botRewrites) {
     const re = new RegExp(`^${rw.has[0].value}$`)
     for (const ua of bots) assert.equal(re.test(ua), true, `Bot UA missed: ${ua}`)
     for (const ua of humans) assert.equal(re.test(ua), false, `Human UA matched: ${ua}`)

@@ -1,4 +1,5 @@
 import {
+  fetchPublicMaster,
   fetchPublicMeeting,
   fetchPublicRitual,
   fetchPublicYardym,
@@ -6,6 +7,7 @@ import {
 } from './_lib/supabasePublic.js'
 import {
   formatShortRuDate,
+  MASTER_CATEGORY_LABELS,
   SECTION_OG_META,
   SITE_ORIGIN,
   YARDYM_CATEGORY_LABELS,
@@ -227,6 +229,58 @@ export default async function handler(req, res) {
           description: SECTION_OG_META.rituals.subtitle,
           canonicalUrl: `${SITE_ORIGIN}/rituals`,
           ogImage: `${SITE_ORIGIN}/api/og?type=default&section=rituals`,
+          ogType: 'website',
+          jsonLd: null,
+        }
+      }
+    } else if (type === 'master') {
+      const master = safeId ? await fetchPublicMaster(safeId) : null
+      if (master) {
+        const catLabel = MASTER_CATEGORY_LABELS[master.category] || 'Мастер сообщества'
+        const verifiedNote = master.is_verified ? ' · Проверенный мастер' : ''
+        const halalNote = master.halal_verified ? ' · Халяль' : ''
+        const priceNote = master.price_hint ? ` · ${master.price_hint}` : ''
+        const canonicalUrl = `${SITE_ORIGIN}/masters/${master.id}`
+        const ogImage = `${SITE_ORIGIN}/api/og?type=master&id=${encodeURIComponent(master.id)}`
+        const ratingCount = Number(master.reviews_count ?? 0)
+        const ratingValue = Number(master.rating_avg ?? 0)
+
+        meta = {
+          title: `${master.title} — ${master.city} | Мастера · ORAZA`,
+          description: [catLabel, master.city, master.description, `${verifiedNote}${halalNote}${priceNote}`]
+            .filter(Boolean)
+            .join(' · '),
+          canonicalUrl,
+          ogImage,
+          ogType: 'article',
+          jsonLd: {
+            '@context': 'https://schema.org',
+            '@type': 'LocalBusiness',
+            name: master.title,
+            description: truncateText(master.description || catLabel, 300),
+            url: canonicalUrl,
+            image: ogImage,
+            ...(master.city ? { areaServed: { '@type': 'City', name: master.city } } : {}),
+            ...(master.price_hint ? { priceRange: master.price_hint } : {}),
+            ...(ratingCount > 0 && ratingValue > 0
+              ? {
+                  aggregateRating: {
+                    '@type': 'AggregateRating',
+                    ratingValue: Number(ratingValue.toFixed(2)),
+                    reviewCount: ratingCount,
+                    bestRating: 5,
+                    worstRating: 1,
+                  },
+                }
+              : {}),
+          },
+        }
+      } else {
+        meta = {
+          title: `${SECTION_OG_META.masters.title} | ORAZA`,
+          description: SECTION_OG_META.masters.subtitle,
+          canonicalUrl: `${SITE_ORIGIN}/masters`,
+          ogImage: `${SITE_ORIGIN}/api/og?type=default&section=masters`,
           ogType: 'website',
           jsonLd: null,
         }

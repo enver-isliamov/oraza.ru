@@ -52,6 +52,7 @@ import {
 import { LAST_TEN_CHECKLIST, RAMADAN_DUAS } from '../data/ramadanContent'
 import { reachGoal } from '../lib/analytics'
 import CityPickerDialog from '../components/CityPickerDialog'
+import RamadanPrintTable from '../components/RamadanPrintTable'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import {
@@ -234,7 +235,7 @@ export default function Ramadan() {
   return (
     <div className="animate-fade-in min-h-screen bg-gray-50 pb-24">
       {/* Top Bar */}
-      <div className="bg-white px-4 pt-3 pb-3 border-b border-gray-200 space-y-2.5">
+      <div className="no-print bg-white px-4 pt-3 pb-3 border-b border-gray-200 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -266,7 +267,7 @@ export default function Ramadan() {
       </div>
 
       {/* Hero Card */}
-      <div className="p-4">
+      <div className="no-print p-4">
         <div className="bg-gradient-to-br from-slate-900 via-emerald-950 to-teal-900 text-white rounded-3xl p-5 shadow-lg relative overflow-hidden">
           <div className="absolute -top-10 -right-10 w-36 h-36 bg-amber-300/15 rounded-full blur-3xl" />
           <div className="absolute -bottom-12 -left-10 w-32 h-32 bg-emerald-400/15 rounded-full blur-2xl" />
@@ -398,7 +399,7 @@ export default function Ramadan() {
       </div>
 
       {/* Tabs */}
-      <div className="px-4 mb-4">
+      <div className="no-print px-4 mb-4">
         <div className="grid grid-cols-4 gap-1 p-1 bg-gray-200/70 rounded-xl">
           {tabs.map(({ id, label, icon: Icon }) => (
             <button
@@ -419,12 +420,12 @@ export default function Ramadan() {
       </div>
 
       {/* Tab Content */}
-      <div className="px-4 space-y-4">
+      <div className="px-4 space-y-4 print:px-0 print:space-y-0">
         {/* TRACKER TAB */}
         {activeTab === 'tracker' && (
           <>
             {!user && (
-              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+              <div className="no-print bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
                 <p className="text-xs text-amber-900 leading-snug">
                   {t('ramadan.guest_banner')}
                 </p>
@@ -438,7 +439,7 @@ export default function Ramadan() {
               </div>
             )}
 
-            <div className="grid grid-cols-4 gap-2">
+            <div className="no-print grid grid-cols-4 gap-2">
               <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-2.5 text-center">
                 <div className="text-xl font-black text-emerald-700 tabular-nums">
                   {trackerStats.fasted}
@@ -473,7 +474,7 @@ export default function Ramadan() {
               </div>
             </div>
 
-            <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm">
+            <div className="no-print bg-white border border-gray-100 rounded-2xl p-4 shadow-sm">
               <div className="flex items-center justify-between mb-3">
                 <h2 className="font-bold text-gray-900 text-sm">
                   {t('ramadan.tracker_grid_title')}
@@ -547,6 +548,8 @@ export default function Ramadan() {
                 </span>
               </div>
             </div>
+
+            <RamadanPrintTable season={status.season} city={city} />
           </>
         )}
 

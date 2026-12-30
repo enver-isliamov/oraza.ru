@@ -570,6 +570,61 @@ export function renderOgCardPng(spec) {
     return c.toPng()
   }
 
+  if (spec.type === 'master') {
+    let px = 64
+    px += c.drawPill(px, 134, spec.categoryLabel || 'МАСТЕРА СООБЩЕСТВА', [255, 255, 255], 0.14, [236, 253, 245], [167, 243, 208]) + 14
+    if (spec.isVerified) {
+      px += c.drawPill(px, 134, '✓ Проверен', [16, 185, 129], 0.34, [236, 253, 245], [110, 231, 183]) + 14
+    }
+    if (spec.halalVerified) {
+      c.drawPill(px, 134, 'Халяль', [217, 119, 6], 0.32, [254, 243, 199], [251, 191, 36])
+    }
+
+    const titleLines = c.wrapLines(spec.title || 'Мастер сообщества', 'bold50', WIDTH - 128, 2)
+    let ty = 248
+    for (const line of titleLines) {
+      c.drawText(line, 64, ty, 'bold50', [255, 255, 255], 1)
+      ty += 62
+    }
+
+    const descLines = c.wrapLines(
+      spec.description || 'Проверенный локальный мастер и халяль-сервис на платформе ORAZA.',
+      'reg26',
+      WIDTH - 128,
+      2
+    )
+    let sy = Math.max(ty + 6, 326)
+    for (const line of descLines) {
+      c.drawText(line, 64, sy, 'reg26', [209, 250, 229], 0.95)
+      sy += 36
+    }
+
+    let cx = 64
+    if (spec.city) {
+      cx += c.drawPill(cx, 488, spec.city, [255, 255, 255], 0.14, [255, 255, 255], [167, 243, 208]) + 14
+    }
+    if (spec.priceHint) {
+      cx += c.drawPill(cx, 488, spec.priceHint, [6, 78, 59], 0.5, [253, 230, 138], [251, 191, 36]) + 14
+    }
+    if (spec.reviewsCount > 0 && spec.ratingAvg > 0) {
+      cx += c.drawPill(
+        cx,
+        488,
+        `Рейтинг ${Number(spec.ratingAvg).toFixed(1)} (${spec.reviewsCount})`,
+        [217, 119, 6],
+        0.3,
+        [254, 243, 199],
+        [251, 191, 36]
+      ) + 14
+    }
+    if (spec.photosCount > 0) {
+      c.drawPill(cx, 488, `Фото: ${spec.photosCount}`, [255, 255, 255], 0.14, [236, 253, 245], [110, 231, 183])
+    }
+
+    c.drawText('Проверенный каталог сообщества · oraza.ru/masters', 64, 578, 'reg26', [167, 243, 208], 0.85)
+    return c.toPng()
+  }
+
   // Default section card
   c.drawPill(64, 134, spec.badge || 'СООБЩЕСТВО КРЫМА · RU / QRM', [255, 255, 255], 0.14, [253, 230, 138], [251, 191, 36])
 
