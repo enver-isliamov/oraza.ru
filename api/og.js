@@ -6,12 +6,14 @@ import {
   getTodayDateKeySimferopol,
 } from './_lib/prayerCalc.js'
 import {
+  fetchPublicMaster,
   fetchPublicMeeting,
   fetchPublicYardym,
   isValidUuid,
 } from './_lib/supabasePublic.js'
 import {
   formatShortRuDate,
+  MASTER_CATEGORY_LABELS,
   SECTION_OG_META,
   YARDYM_CATEGORY_LABELS,
 } from './_lib/sectionsMeta.js'
@@ -148,6 +150,27 @@ export default async function handler(req, res) {
         }
       } else {
         spec = { type: 'default', ...SECTION_OG_META['micro-yardym'], domainLabel: 'oraza.ru/micro-yardym' }
+      }
+    } else if (type === 'master') {
+      const id = getQueryParam(req, 'id').trim()
+      const master = isValidUuid(id) ? await fetchPublicMaster(id) : null
+      if (master) {
+        spec = {
+          type: 'master',
+          categoryLabel: MASTER_CATEGORY_LABELS[master.category] || 'Мастер сообщества',
+          title: master.title || 'Мастер сообщества',
+          description: master.description || '',
+          city: master.city || '',
+          priceHint: master.price_hint || '',
+          isVerified: Boolean(master.is_verified),
+          halalVerified: Boolean(master.halal_verified),
+          ratingAvg: master.rating_avg != null ? Number(master.rating_avg) : 0,
+          reviewsCount: Number(master.reviews_count ?? 0),
+          photosCount: Number(master.photos_count ?? 0),
+          domainLabel: 'oraza.ru/masters',
+        }
+      } else {
+        spec = { type: 'default', ...SECTION_OG_META.masters, domainLabel: 'oraza.ru/masters' }
       }
     } else {
       const section = getQueryParam(req, 'section').trim().toLowerCase() || 'home'

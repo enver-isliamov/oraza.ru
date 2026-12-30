@@ -1,9 +1,19 @@
 import useSWR, { mutate } from 'swr'
 import { CommunityMasterRow, MasterCategory, supabase } from '../lib/supabase'
-import { cleanupMasterPortfolioFiles } from './useMasterExtras'
+import {
+  ADMIN_MASTER_REVIEWS_SWR_KEY,
+  cleanupMasterPortfolioFiles,
+  drainMasterPortfolioCleanupQueue,
+} from './useMasterExtras'
 
 export const APPROVED_MASTERS_SWR_KEY = 'community_masters_approved'
 export const ADMIN_MASTERS_SWR_KEY = 'community_masters_admin'
+
+const MASTER_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function isValidMasterUuid(id?: string | null): boolean {
+  return typeof id === 'string' && MASTER_UUID_RE.test(id.trim())
+}
 
 export const MASTER_CATEGORIES: ReadonlyArray<{
   id: MasterCategory
@@ -67,6 +77,30 @@ export function useApprovedMasters() {
   return { masters, loading: isLoading }
 }
 
+export function useMasterById(id?: string | null) {
+  const valid = isValidMasterUuid(id)
+  const key = valid ? `community_master_${id!.trim()}` : null
+  const { data, isLoading } = useSWR<CommunityMasterRow | null>(
+    key,
+    async () => {
+      const { data: row, error } = await supabase
+        .from('community_masters')
+        .select('*')
+        .eq('id', id!.trim())
+        .maybeSingle()
+      if (error) return null
+      return (row as CommunityMasterRow | null) ?? null
+    },
+    { revalidateOnFocus: false }
+  )
+  return {
+    master: valid ? (data ?? null) : null,
+    loading: valid ? isLoading : false,
+    notFound: Boolean(id) && (!valid || (!isLoading && !data)),
+    refresh: () => (key ? mutate(key) : undefined),
+  }
+}
+
 export function useMyMasters(userId?: string | null) {
   const key = userId ? `community_masters_mine_${userId}` : null
   const { data: myMasters = [], isLoading } = useSWR<CommunityMasterRow[]>(
@@ -117,13 +151,13 @@ export interface SubmitMasterInput {
 export async function submitMaster(input: SubmitMasterInput, authorId: string) {
   const cleanWebsite = input.website_url?.trim() ? normalizeMasterWebsite(input.website_url) : null
   if (input.website_url?.trim() && !cleanWebsite) {
-    return { error: new Error('INVALID_WEBSITE') }
+    return { data: null, error: new Error('INVALID_WEBSITE') }
   }
   const cleanTelegram = input.telegram_handle?.trim()
     ? normalizeTelegramHandle(input.telegram_handle)
     : null
   if (input.telegram_handle?.trim() && !cleanTelegram) {
-    return { error: new Error('INVALID_TELEGRAM') }
+    return { data: null, error: new Error('INVALID_TELEGRAM') }
   }
 
   const { data, error } = await supabase
@@ -152,6 +186,49 @@ export async function submitMaster(input: SubmitMasterInput, authorId: string) {
   return { data: data as CommunityMasterRow | null, error }
 }
 
+export async function updateMaster(
+  id: string,
+  input: SubmitMasterInput,
+  authorId?: string | null
+) {
+  const cleanWebsite = input.website_url?.trim() ? normalizeMasterWebsite(input.website_url) : null
+  if (input.website_url?.trim() && !cleanWebsite) {
+    return { data: null, error: new Error('INVALID_WEBSITE') }
+  }
+  const cleanTelegram = input.telegram_handle?.trim()
+    ? normalizeTelegramHandle(input.telegram_handle)
+    : null
+  if (input.telegram_handle?.trim() && !cleanTelegram) {
+    return { data: null, error: new Error('INVALID_TELEGRAM') }
+  }
+
+  const { data, error } = await supabase
+    .from('community_masters')
+    .update({
+      title: input.title.trim(),
+      category: input.category,
+      city: input.city.trim(),
+      village_id: input.village_id ?? null,
+      description: input.description.trim(),
+      price_hint: input.price_hint?.trim() || null,
+      contact_phone: input.contact_phone?.trim() || null,
+      telegram_handle: cleanTelegram,
+      website_url: cleanWebsite,
+      ritual_tags: input.ritual_tags,
+    })
+    .eq('id', id)
+    .select()
+    .single()
+
+  if (!error) {
+    await mutate(APPROVED_MASTERS_SWR_KEY)
+    await mutate(ADMIN_MASTERS_SWR_KEY)
+    await mutate(`community_master_${id}`)
+    if (authorId) await mutate(`community_masters_mine_${authorId}`)
+  }
+  return { data: data as CommunityMasterRow | null, error }
+}
+
 export async function moderateMaster(params: {
   id: string
   status: 'pending' | 'approved' | 'rejected'
@@ -171,16 +248,26 @@ export async function moderateMaster(params: {
   if (!error) {
     await mutate(ADMIN_MASTERS_SWR_KEY)
     await mutate(APPROVED_MASTERS_SWR_KEY)
+    await mutate(`community_master_${params.id}`)
   }
   return { data, error }
 }
 
 export async function deleteMaster(id: string, authorId?: string | null) {
-  await cleanupMasterPortfolioFiles(id)
+  const { error: cleanupError } = await cleanupMasterPortfolioFiles(id)
+  if (cleanupError) {
+    return { error: cleanupError }
+  }
   const { error } = await supabase.from('community_masters').delete().eq('id', id)
   if (!error) {
+    void drainMasterPortfolioCleanupQueue()
     await mutate(ADMIN_MASTERS_SWR_KEY)
     await mutate(APPROVED_MASTERS_SWR_KEY)
+    await mutate(`community_master_${id}`)
+    await mutate(`master_photos_${id}`)
+    await mutate(`master_reviews_${id}`)
+    await mutate(ADMIN_MASTER_REVIEWS_SWR_KEY)
+    await mutate((key) => typeof key === 'string' && key.startsWith('master_photos_batch_'))
     if (authorId) await mutate(`community_masters_mine_${authorId}`)
   }
   return { error }

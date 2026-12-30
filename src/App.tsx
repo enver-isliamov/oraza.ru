@@ -68,6 +68,7 @@ const Support = lazyWithRetry(() => import('./pages/Support'))
 const PrivacyPolicy = lazyWithRetry(() => import('./pages/PrivacyPolicy'))
 const TermsOfUse = lazyWithRetry(() => import('./pages/TermsOfUse'))
 const MastersCatalog = lazyWithRetry(() => import('./pages/MastersCatalog'))
+const MasterDetail = lazyWithRetry(() => import('./pages/MasterDetail'))
 const YandexCallback = lazyWithRetry(() => import('./pages/YandexCallback'))
 const Admin = lazyWithRetry(() => import('./pages/Admin'))
 const NotFound = lazyWithRetry(() => import('./pages/NotFound'))
@@ -132,6 +133,7 @@ export default function App() {
               <Route path="rituals"           element={<Rituals />} />
               <Route path="rituals/:id"       element={<RitualDetail />} />
               <Route path="masters"           element={<MastersCatalog />} />
+              <Route path="masters/:id"       element={<MasterDetail />} />
               <Route path="micro-yardym"      element={<MicroYardym />} />
               <Route path="yardym/:id"        element={<YardymDetail />} />
               <Route path="micro-yardym/:id"  element={<YardymDetail />} />

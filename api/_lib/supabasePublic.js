@@ -95,3 +95,26 @@ export async function fetchPublicRitual(id) {
   const select = ['id', 'title', 'title_crh', 'subtitle', 'subtitle_crh'].join(',')
   return fetchPublicRest(`rituals?select=${encodeURIComponent(select)}&id=eq.${encodeURIComponent(cleanId)}&limit=1`)
 }
+
+export async function fetchPublicMaster(id) {
+  if (!isValidUuid(id)) return null
+  const cleanId = id.trim()
+  const select = [
+    'id',
+    'title',
+    'category',
+    'city',
+    'description',
+    'price_hint',
+    'halal_verified',
+    'is_verified',
+    'is_featured',
+    'rating_avg',
+    'reviews_count',
+    'photos_count',
+    'status',
+  ].join(',')
+  return fetchPublicRest(
+    `community_masters?select=${encodeURIComponent(select)}&id=eq.${encodeURIComponent(cleanId)}&status=eq.approved&limit=1`
+  )
+}

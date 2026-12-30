@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, X, ShieldCheck, Sparkles, Star, Trash2, MapPin, MessageSquare, Store } from 'lucide-react'
 import { toast } from 'sonner'
@@ -10,6 +10,7 @@ import {
 } from '../hooks/useMasters'
 import {
   deleteMasterReview,
+  drainMasterPortfolioCleanupQueue,
   moderateMasterReview,
   useAdminMasterReviews,
 } from '../hooks/useMasterExtras'
@@ -25,6 +26,10 @@ export default function AdminMastersTab() {
   const { t, i18n } = useTranslation()
   const { masters, loading } = useAdminMasters(true)
   const { reviews, loading: reviewsLoading } = useAdminMasterReviews(true)
+
+  useEffect(() => {
+    void drainMasterPortfolioCleanupQueue()
+  }, [])
 
   const [subTab, setSubTab] = useState<AdminSubTab>('listings')
   const [filter, setFilter] = useState<StatusFilter>('pending')

@@ -193,7 +193,7 @@ BEGIN
   END IF;
 END $$;
 
--- 3c. New unverified village meeting fundraiser
+-- 3c. New or updated unverified village meeting fundraiser
 CREATE OR REPLACE FUNCTION public.alert_staff_on_meeting_fund_insert()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -201,7 +201,9 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  IF COALESCE(btrim(NEW.fund_cloudtips_url), '') <> '' AND NOT COALESCE(NEW.fund_verified, false) THEN
+  IF COALESCE(btrim(NEW.fund_cloudtips_url), '') <> ''
+     AND NOT COALESCE(NEW.fund_verified, false)
+     AND (TG_OP = 'INSERT' OR NEW.fund_cloudtips_url IS DISTINCT FROM OLD.fund_cloudtips_url) THEN
     PERFORM public.notify_staff_event(
       'Новый сбор на проверку',
       left(COALESCE(NEW.village, 'Встреча села') || ': ' || COALESCE(NEW.fund_purpose, 'сбор'), 200),
@@ -219,8 +221,12 @@ DO $$
 BEGIN
   IF to_regclass('public.village_meetings') IS NOT NULL THEN
     DROP TRIGGER IF EXISTS on_meeting_fund_staff_alert ON public.village_meetings;
+  END IF;
+
+  IF to_regclass('public.meetings') IS NOT NULL THEN
+    DROP TRIGGER IF EXISTS on_meeting_fund_staff_alert ON public.meetings;
     CREATE TRIGGER on_meeting_fund_staff_alert
-      AFTER INSERT ON public.village_meetings
+      AFTER INSERT OR UPDATE OF fund_cloudtips_url ON public.meetings
       FOR EACH ROW
       EXECUTE FUNCTION public.alert_staff_on_meeting_fund_insert();
   END IF;

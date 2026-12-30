@@ -98,3 +98,60 @@ body {
     @apply bg-background text-foreground;
   }
 }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  header,
+  nav,
+  .no-print,
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+
+  .oraza-print-sheet {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .oraza-print-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.5px;
+    line-height: 1.25;
+  }
+
+  .oraza-print-sheet th,
+  .oraza-print-sheet td {
+    border: 1px solid #cbd5e1;
+    padding: 3px 5px;
+    text-align: center;
+  }
+
+  .oraza-print-sheet th {
+    background-color: #ecfdf5 !important;
+    color: #065f46 !important;
+    font-weight: 700;
+  }
+
+  .oraza-print-sheet tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
