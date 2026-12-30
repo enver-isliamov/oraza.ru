@@ -29,19 +29,76 @@ function getQueryParam(req, name) {
   }
 }
 
+const RAMADAN_SEASONS = [
+  { hijriYear: 1447, gregorianYear: 2026, startDate: '2026-02-19', daysCount: 29 },
+  { hijriYear: 1448, gregorianYear: 2027, startDate: '2027-02-08', daysCount: 30 },
+  { hijriYear: 1449, gregorianYear: 2028, startDate: '2028-01-28', daysCount: 30 },
+  { hijriYear: 1450, gregorianYear: 2029, startDate: '2029-01-16', daysCount: 30 },
+]
+
+function dateKeyToUtcMs(dateStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr ?? ''))
+  if (!m) return Date.now()
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+}
+
+function getRamadanCardMeta(dateKey) {
+  const nowMs = dateKeyToUtcMs(dateKey)
+  for (const s of RAMADAN_SEASONS) {
+    const startMs = dateKeyToUtcMs(s.startDate)
+    const endMs = startMs + (s.daysCount - 1) * 86_400_000
+    if (nowMs <= endMs) {
+      if (nowMs >= startMs) {
+        const dayNumber = Math.round((nowMs - startMs) / 86_400_000) + 1
+        return { season: s, phase: 'during', dayNumber, daysLeft: 0 }
+      }
+      const daysLeft = Math.max(0, Math.round((startMs - nowMs) / 86_400_000))
+      return { season: s, phase: 'before', dayNumber: null, daysLeft }
+    }
+  }
+  const fallback = RAMADAN_SEASONS[1]
+  return { season: fallback, phase: 'before', dayNumber: null, daysLeft: 0 }
+}
+
 export default async function handler(req, res) {
   const type = getQueryParam(req, 'type').trim().toLowerCase() || 'default'
+  const isDownload = getQueryParam(req, 'download').trim() === '1'
 
   try {
     let spec
     let cacheControl = 'public, s-maxage=3600, stale-while-revalidate=86400'
+    let filename = 'oraza-card.png'
 
-    if (type === 'city') {
+    if (type === 'ramadan') {
+      const cityId = getQueryParam(req, 'city').trim().toLowerCase()
+      const city = getCityById(cityId) || getCityById('simferopol')
+      const dateKey = getTodayDateKeySimferopol()
+      const times = calculateCityPrayerTimes(dateKey, city)
+      const meta = getRamadanCardMeta(dateKey)
+      cacheControl = 'public, s-maxage=1800, stale-while-revalidate=7200'
+      filename = `oraza-ramadan-${city.id}.png`
+      spec = {
+        type: 'ramadan',
+        cityRu: city.nameRu,
+        cityCrh: city.nameCrh,
+        dateLabel: formatRussianDateFromKey(dateKey),
+        suhurTime: times.fajr,
+        iftarTime: times.maghrib,
+        gregorianYear: meta.season.gregorianYear,
+        hijriYear: meta.season.hijriYear,
+        phase: meta.phase,
+        dayNumber: meta.dayNumber,
+        daysCount: meta.season.daysCount,
+        daysLeft: meta.daysLeft,
+        domainLabel: 'oraza.ru/ramadan',
+      }
+    } else if (type === 'city') {
       const cityId = getQueryParam(req, 'city').trim().toLowerCase()
       const city = getCityById(cityId) || getCityById('simferopol')
       const dateKey = getTodayDateKeySimferopol()
       const times = calculateCityPrayerTimes(dateKey, city)
       cacheControl = 'public, s-maxage=1800, stale-while-revalidate=7200'
+      filename = `oraza-namaz-${city.id}.png`
       spec = {
         type: 'city',
         cityRu: city.nameRu,
@@ -107,6 +164,9 @@ export default async function handler(req, res) {
     res.setHeader('Content-Type', 'image/png')
     res.setHeader('Cache-Control', cacheControl)
     res.setHeader('X-Content-Type-Options', 'nosniff')
+    if (isDownload && (type === 'ramadan' || type === 'city')) {
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+    }
     res.end(png)
   } catch {
     // Ultimate safe fallback

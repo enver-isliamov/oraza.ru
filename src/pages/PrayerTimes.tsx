@@ -7,6 +7,7 @@ import {
   Check,
   Clock,
   Compass,
+  ImageDown,
   MapPin,
   Moon,
   Share2,
@@ -266,6 +267,17 @@ function PrayerTimes() {
           >
             <Share2 className="w-4 h-4" />
           </button>
+          <a
+            href={`/api/og?type=city&city=${city.isGeolocation ? 'simferopol' : city.id}&download=1`}
+            download={`oraza-namaz-${city.isGeolocation ? 'simferopol' : city.id}.png`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={t('namaz.download_card')}
+            aria-label={t('namaz.download_card')}
+            className="h-[38px] w-[38px] flex-shrink-0 flex items-center justify-center rounded-xl bg-gray-50 hover:bg-emerald-50 border border-gray-200 text-gray-600 hover:text-emerald-700 transition-colors"
+          >
+            <ImageDown className="w-4 h-4" />
+          </a>
         </div>
 
         <div className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl">

@@ -39,6 +39,8 @@ export type AnalyticsGoal =
   | 'masters_catalog_opened'
   | 'master_submitted'
   | 'master_contact_click'
+  | 'ramadan_card_shared'
+  | 'prayer_reminder_saved'
 
 type MetrikaFn = (...args: unknown[]) => void
 
