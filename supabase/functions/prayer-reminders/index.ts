@@ -304,6 +304,31 @@ function formatReminderMessage(
   }
 }
 
+async function releaseReminderClaim(
+  supabaseUrl: string,
+  restHeaders: Record<string, string>,
+  userId: string,
+  reminderDate: string,
+  eventKey: EventKey
+): Promise<void> {
+  try {
+    const delUrl =
+      `${supabaseUrl}/rest/v1/prayer_reminder_deliveries` +
+      `?user_id=eq.${encodeURIComponent(userId)}` +
+      `&reminder_date=eq.${encodeURIComponent(reminderDate)}` +
+      `&event_key=eq.${encodeURIComponent(eventKey)}`
+    const delRes = await fetch(delUrl, {
+      method: 'DELETE',
+      headers: { ...restHeaders, Prefer: 'return=minimal' },
+    })
+    if (!delRes.ok) {
+      console.error('Failed to release reminder delivery claim:', delRes.status)
+    }
+  } catch (e) {
+    console.error('Error releasing reminder delivery claim:', e instanceof Error ? e.message : 'unknown')
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') {
     return jsonResponse({ error: 'Method not allowed' }, 405)
@@ -437,23 +462,35 @@ Deno.serve(async (req) => {
         }
 
         const msg = formatReminderMessage(row.language, c.eventKey, c.timeStr, lead, city)
-        const notifRes = await fetch(`${supabaseUrl}/rest/v1/user_notifications`, {
-          method: 'POST',
-          headers: {
-            ...restHeaders,
-            Prefer: 'return=minimal',
-          },
-          body: JSON.stringify({
-            user_id: row.user_id,
-            type: 'prayer_reminder',
-            title: msg.title,
-            body: msg.body,
-            link: msg.link,
-          }),
-        })
+        try {
+          const notifRes = await fetch(`${supabaseUrl}/rest/v1/user_notifications`, {
+            method: 'POST',
+            headers: {
+              ...restHeaders,
+              Prefer: 'return=minimal',
+            },
+            body: JSON.stringify({
+              user_id: row.user_id,
+              type: 'prayer_reminder',
+              title: msg.title,
+              body: msg.body,
+              link: msg.link,
+            }),
+          })
 
-        if (notifRes.ok) sent++
-        else console.error('Failed to insert reminder notification:', notifRes.status)
+          if (notifRes.ok) {
+            sent++
+          } else {
+            console.error('Failed to insert reminder notification:', notifRes.status)
+            await releaseReminderClaim(supabaseUrl, restHeaders, row.user_id, c.dateKey, c.eventKey)
+          }
+        } catch (err) {
+          console.error(
+            'Error inserting reminder notification:',
+            err instanceof Error ? err.message : 'unknown'
+          )
+          await releaseReminderClaim(supabaseUrl, restHeaders, row.user_id, c.dateKey, c.eventKey)
+        }
       }
     }
 

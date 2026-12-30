@@ -76,7 +76,7 @@
 | `PUB-18` | `L` | `done` | `PUB-04`, `PUB-05`, `PUB-10` | Спринт к Рамазану 2027: авто-напоминания сухур/ифтар/намазы (`prayer_reminder_settings` + `prayer-reminders` Edge Function + `pg_cron` + UI в `/notifications`), шаринг-карточки PNG (`type=ramadan`) и кнопки «Поделиться / PNG» в `/ramadan` и `/prayer-times`, офлайн-баннер и кэширование `community_masters` в SW ([спека](specs/018-ramadan-reminders-share-offline.md)) |
 | `PUB-19` | `M` | `done` | — | Инженерная надёжность: GitHub Actions CI (`.github/workflows/ci.yml` → `npm run verify` + `npm test` на каждый PR) и модульные автотесты на `node --test` (0 новых зависимостей) ([спека](specs/019-ci-and-automated-tests.md)) |
 | `PUB-20a` | `M` | `done` | `PUB-14`, `PUB-15` | Быстрые улучшения: авто-уведомления админу и модераторам (Telegram + Push) о новых заявках мастеров, срочных/премодерируемых обращениях и новых сборах + расширение справочника сёл Крыма со 158 до 345 сёл по всем 20 районам/регионам ([спека](specs/020a-admin-alerts-and-villages-300.md)) |
-| `PUB-20b` | `L` | `proposed` | `PUB-15` | «Мастера 2.0»: фото портфолио (отдельный Storage bucket до 6 фото со сжатием) и отзывы/рейтинг с антифродом (1 отзыв на пару пользователь + мастер, премодерация и пересчёт рейтинга триггером) |
+| `PUB-20b` | `L` | `done` | `PUB-15` | «Мастера 2.0»: фото портфолио (отдельный Storage bucket до 6 фото со сжатием) и отзывы/рейтинг с антифродом (1 отзыв на пару пользователь + мастер, премодерация и пересчёт рейтинга триггером) ([спека](specs/020b-masters-v2-portfolio-reviews.md)) |
 
 ---
 
