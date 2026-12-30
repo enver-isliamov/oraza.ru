@@ -6,7 +6,7 @@
 - **Размер:** `L`
 - **Статус:** `done`
 - **Волна:** 5
-- **Ветка / PR:** `feat/wave5-ramadan-reminders-ci-villages-alerts` / PR #30
+- **Ветка / PR:** `feat/wave5-ramadan-reminders-ci-villages-alerts` / PR #31
 - **Зависимости:** `PUB-04`, `PUB-05`, `PUB-10`
 
 ## 1. Проблема и ценность для сообщества

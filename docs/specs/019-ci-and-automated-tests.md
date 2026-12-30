@@ -6,7 +6,7 @@
 - **Размер:** `M`
 - **Статус:** `done`
 - **Волна:** 5
-- **Ветка / PR:** `feat/wave5-ramadan-reminders-ci-villages-alerts` / PR #30
+- **Ветка / PR:** `feat/wave5-ramadan-reminders-ci-villages-alerts` / PR #31
 - **Зависимости:** —
 
 ## 1. Цель
