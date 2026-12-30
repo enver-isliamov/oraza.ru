@@ -101,4 +101,17 @@ describe('Masters 2.0 review anti-fraud validation & Wave 5 regression checks', 
     assert.match(sqlSrc, /master owner cannot review own listing/)
     assert.match(sqlSrc, /oraza\.sync_master_aggregates/)
   })
+
+  it('removes portfolio Storage object before deleting DB row and surfaces storage errors', () => {
+    const hookSrc = fs.readFileSync(path.join(REPO, 'src/hooks/useMasterExtras.ts'), 'utf8')
+    const fnStart = hookSrc.indexOf('export async function deleteMasterPortfolioPhoto')
+    assert.ok(fnStart >= 0, 'deleteMasterPortfolioPhoto not found')
+    const fnEnd = hookSrc.indexOf('\nexport ', fnStart + 1)
+    const fnBody = hookSrc.slice(fnStart, fnEnd > fnStart ? fnEnd : hookSrc.length)
+    const storageIdx = fnBody.indexOf('.storage')
+    const dbDeleteIdx = fnBody.indexOf(".from('master_portfolio_photos')")
+    assert.ok(storageIdx > 0 && dbDeleteIdx > storageIdx, 'Storage remove must happen before DB delete')
+    assert.match(fnBody, /storageError/)
+    assert.doesNotMatch(fnBody, /\.catch\(\(\) => undefined\)/)
+  })
 })

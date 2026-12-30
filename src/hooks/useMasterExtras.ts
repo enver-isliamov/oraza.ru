@@ -43,8 +43,19 @@ export async function cleanupMasterPortfolioFiles(masterId: string): Promise<voi
       .map((row) => (typeof row.storage_path === 'string' ? row.storage_path.trim() : ''))
       .filter(Boolean)
 
+    let storageRemovedOk = paths.length === 0
     if (paths.length > 0) {
-      await supabase.storage.from(MASTER_PORTFOLIO_BUCKET).remove(paths)
+      const { error: removeError } = await supabase.storage
+        .from(MASTER_PORTFOLIO_BUCKET)
+        .remove(paths)
+      storageRemovedOk = !removeError
+    }
+
+    if (storageRemovedOk) {
+      const ids = data.map((row) => row.id).filter(Boolean)
+      if (ids.length > 0) {
+        await supabase.from('master_portfolio_photos').delete().in('id', ids)
+      }
     }
   } catch {
     // DB trigger queues any leftover storage paths if client cleanup fails
@@ -173,6 +184,17 @@ export async function deleteMasterPortfolioPhoto(
   photo: MasterPortfolioPhotoRow,
   masterOwnerId?: string | null
 ): Promise<{ error: Error | null }> {
+  const storagePath = photo.storage_path?.trim()
+  if (storagePath) {
+    const { error: storageError } = await supabase.storage
+      .from(MASTER_PORTFOLIO_BUCKET)
+      .remove([storagePath])
+
+    if (storageError && !/not found|404/i.test(storageError.message)) {
+      return { error: new Error(storageError.message) }
+    }
+  }
+
   const { error: deleteError } = await supabase
     .from('master_portfolio_photos')
     .delete()
@@ -181,11 +203,6 @@ export async function deleteMasterPortfolioPhoto(
   if (deleteError) {
     return { error: new Error(deleteError.message) }
   }
-
-  await supabase.storage
-    .from(MASTER_PORTFOLIO_BUCKET)
-    .remove([photo.storage_path])
-    .catch(() => undefined)
 
   await invalidateMasterAndPhotoCaches(photo.master_id, masterOwnerId ?? photo.author_id)
   return { error: null }
