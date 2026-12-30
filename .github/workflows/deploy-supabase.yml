@@ -147,7 +147,7 @@ jobs:
       - name: Deploy Edge Functions
         if: ${{ inputs.deploy_functions }}
         run: |
-          for fn in telegram-bot send-push yandex-auth; do
+          for fn in telegram-bot send-push yandex-auth prayer-reminders; do
             tmp_log="$(mktemp)"
             if supabase functions deploy "$fn" --no-verify-jwt --use-api --yes --remote="$SUPABASE_PROJECT_REF" >"$tmp_log" 2>&1; then
               echo "Deployed ${fn}."
@@ -400,7 +400,7 @@ jobs:
       - name: Verify Edge Function auth rejection
         if: ${{ inputs.verify_endpoints }}
         run: |
-          for fn in telegram-bot send-push; do
+          for fn in telegram-bot send-push prayer-reminders; do
             status="$(curl -s -o /dev/null -w "%{http_code}" -X POST \
               "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/${fn}" \
               -H "Content-Type: application/json" \

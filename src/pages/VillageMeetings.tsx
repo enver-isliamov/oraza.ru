@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Calendar, Plus, Edit, Bell, Users, ChevronRight, Search, Heart, Map, List, ExternalLink, Check, X, ShieldCheck, Camera } from 'lucide-react';
 import { format } from 'date-fns';
@@ -66,9 +66,13 @@ function VillageMeetings() {
   const [homeBannerDismissed, setHomeBannerDismissed] = useState(false);
   const [directoryQuery, setDirectoryQuery] = useState('');
   const [selectedDistrict, setSelectedDistrict] = useState<CrimeaDistrictId | 'all'>('all');
+  const [visibleDirectoryCount, setVisibleDirectoryCount] = useState(40);
   const [selectedMapVillageId, setSelectedMapVillageId] = useState<string | null>(
     profile?.village_id ?? 'uskut'
   );
+  useEffect(() => {
+    setVisibleDirectoryCount(40);
+  }, [directoryQuery, selectedDistrict]);
   const [showFormVillagePicker, setShowFormVillagePicker] = useState(false);
   const [showHomeVillagePicker, setShowHomeVillagePicker] = useState(false);
 
@@ -718,8 +722,9 @@ function VillageMeetings() {
                 {t('meetings.directory_empty')}
               </div>
             ) : (
+              <>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                {filteredDirectory.map((village) => {
+                {filteredDirectory.slice(0, visibleDirectoryCount).map((village) => {
                   const district = getDistrictById(village.districtId);
                   const members = villageCounts[village.id] ?? 0;
                   const mCount = meetingCountsByVillage[village.id] ?? 0;
@@ -815,6 +820,18 @@ function VillageMeetings() {
                   );
                 })}
               </div>
+              {filteredDirectory.length > visibleDirectoryCount && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleDirectoryCount((prev) => prev + 60)}
+                  className="w-full py-2.5 px-4 rounded-xl bg-white border border-gray-200 hover:bg-emerald-50 hover:border-emerald-200 text-sm font-medium text-emerald-700 transition-colors"
+                >
+                  {t('meetings.show_more_villages', {
+                    count: filteredDirectory.length - visibleDirectoryCount,
+                  })}
+                </button>
+              )}
+              </>
             )}
           </div>
         </div>

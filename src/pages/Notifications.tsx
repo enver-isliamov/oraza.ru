@@ -1,11 +1,12 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell,
   BellOff,
   BellRing,
   CheckCheck,
   ChevronRight,
+  Clock,
   Loader2,
   Send,
   Share,
@@ -14,9 +15,13 @@ import {
 import { toast } from 'sonner'
 import { format } from 'date-fns'
 import { getDateFnsLocale } from '../lib/dateLocales'
+import { pickLocalizedText } from '../lib/crhTranslit'
 import { useTranslation, Trans } from 'react-i18next'
 import { useNotifications, AppNotification } from '../hooks/useNotifications'
 import { useAuth } from '../hooks/useAuth'
+import { useSelectedCity } from '../hooks/useSelectedCity'
+import { CRIMEAN_CITIES } from '../data/cities'
+import { LEAD_MINUTE_OPTIONS, usePrayerReminders } from '../hooks/usePrayerReminders'
 import { supabase } from '../lib/supabase'
 import { reachGoal } from '../lib/analytics'
 
@@ -61,18 +66,57 @@ const typeIcon: Record<string, string> = {
   system: 'ℹ️',
   comment_reply: '💬',
   mention: '👤',
+  prayer_reminder: '🕌',
+  admin_alert: '🛡️',
 }
 
 export default function Notifications() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
+  const location = useLocation()
   const { user } = useAuth()
+  const { city: selectedCity } = useSelectedCity()
   const { notifications, unreadCount, markRead, markAllRead, clearRead } = useNotifications(
     user?.id ?? null
   )
+  const defaultCityId = selectedCity.isGeolocation ? 'simferopol' : selectedCity.id
+  const {
+    settings: reminderSettings,
+    setSettings: setReminderSettings,
+    saving: savingReminders,
+    tableUnavailable: remindersTableUnavailable,
+    saveSettings: saveReminderSettings,
+  } = usePrayerReminders(user?.id ?? null, defaultCityId, i18n.language)
   const [pushStatus, setPushStatus] = useState<PushStatus>('loading')
   const [isUpdatingPush, setIsUpdatingPush] = useState(false)
   const [telegramLinked, setTelegramLinked] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    if (location.hash === '#reminders' && user) {
+      const el = document.getElementById('reminders')
+      if (el) {
+        window.setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+      }
+    }
+  }, [location.hash, user])
+
+  const handleSaveReminders = async () => {
+    if (!reminderSettings) return
+    const result = await saveReminderSettings({
+      ...reminderSettings,
+      language: (i18n.language === 'crh-Cyrl' || i18n.language === 'crh-Latn'
+        ? i18n.language
+        : 'ru'),
+    })
+    if (result.ok) {
+      reachGoal('prayer_reminder_saved', { city: reminderSettings.city_id })
+      toast.success(t('notifications.reminder_saved'))
+    } else if (result.error === 'MIGRATION_PENDING') {
+      toast.info(t('notifications.reminder_migration_pending'))
+    } else {
+      toast.error(result.error || t('common.error'))
+    }
+  }
 
   const dateLocale = getDateFnsLocale(i18n.language)
 
@@ -473,6 +517,120 @@ export default function Notifications() {
             </button>
           </div>
         ) : null}
+
+        {/* Prayer, Suhur & Iftar reminders settings */}
+        {reminderSettings && (
+          <section
+            id="reminders"
+            className="bg-white border border-emerald-100 rounded-2xl p-4 shadow-sm space-y-3.5 scroll-mt-20"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center flex-shrink-0">
+                <Clock className="w-5 h-5 text-emerald-600" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-gray-900">
+                  {t('notifications.reminders_title')}
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5 leading-snug">
+                  {t('notifications.reminders_desc')}
+                </p>
+              </div>
+            </div>
+
+            {remindersTableUnavailable && (
+              <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                {t('notifications.reminder_migration_pending')}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              {([
+                ['suhur_enabled', 'notifications.reminder_suhur'],
+                ['iftar_enabled', 'notifications.reminder_iftar'],
+                ['prayers_enabled', 'notifications.reminder_prayers'],
+                ['only_during_ramadan', 'notifications.reminder_ramadan_only'],
+              ] as const).map(([key, labelKey]) => (
+                <label
+                  key={key}
+                  className="flex items-center justify-between gap-3 py-1.5 border-b border-gray-50 last:border-0 cursor-pointer"
+                >
+                  <span className="text-sm text-gray-800">{t(labelKey)}</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(reminderSettings[key])}
+                    onChange={(e) =>
+                      setReminderSettings((prev) =>
+                        prev ? { ...prev, [key]: e.target.checked } : prev
+                      )
+                    }
+                    className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                </label>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">
+                  {t('notifications.reminder_city_label')}
+                </span>
+                <select
+                  value={reminderSettings.city_id}
+                  onChange={(e) =>
+                    setReminderSettings((prev) =>
+                      prev ? { ...prev, city_id: e.target.value } : prev
+                    )
+                  }
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                >
+                  {CRIMEAN_CITIES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {pickLocalizedText(c.nameRu, c.nameCrh, i18n.language)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">
+                  {t('notifications.reminder_lead_label')}
+                </span>
+                <select
+                  value={reminderSettings.lead_minutes}
+                  onChange={(e) =>
+                    setReminderSettings((prev) =>
+                      prev ? { ...prev, lead_minutes: Number(e.target.value) } : prev
+                    )
+                  }
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                >
+                  {LEAD_MINUTE_OPTIONS.map((min) => (
+                    <option key={min} value={min}>
+                      {t('notifications.reminder_lead_min', { count: min })}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {pushStatus !== 'subscribed' && telegramLinked !== true && (
+              <p className="text-[11px] text-amber-800 bg-amber-50/70 rounded-xl px-3 py-2 leading-snug">
+                {t('notifications.reminder_channel_hint')}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={handleSaveReminders}
+              disabled={savingReminders}
+              className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2"
+            >
+              {savingReminders && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>{t('notifications.reminder_save')}</span>
+            </button>
+          </section>
+        )}
 
         {notifications.length === 0 ? (
           <div className="text-center py-12">
