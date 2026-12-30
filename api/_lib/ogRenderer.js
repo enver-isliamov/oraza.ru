@@ -425,6 +425,41 @@ export function renderOgCardPng(spec) {
     return c.toPng()
   }
 
+  if (spec.type === 'ramadan') {
+    const badge = `РАМАЗАН ${spec.gregorianYear || 2027} · ${spec.hijriYear || 1448} Х.`
+    c.drawPill(64, 134, badge, [251, 191, 36], 0.22, [254, 243, 199], [251, 191, 36])
+
+    const cityHeading = spec.cityCrh ? `${spec.cityRu} · ${spec.cityCrh}` : (spec.cityRu || 'Симферополь')
+    c.drawText(cityHeading, 64, 244, 'bold50', [255, 255, 255], 1)
+
+    const statusText = spec.phase === 'during' && spec.dayNumber
+      ? `День ${spec.dayNumber} из ${spec.daysCount || 30} · ${spec.dateLabel || ''}`
+      : `До начала поста: ${spec.daysLeft ?? 0} дн. · ${spec.dateLabel || ''}`
+    c.drawText(statusText, 64, 298, 'reg26', [253, 230, 138], 0.95)
+
+    // Two large Suhur / Iftar cards
+    const gap = 28
+    const cardW = Math.floor((WIDTH - 128 - gap) / 2)
+    const cardY = 342
+    const cardH = 166
+
+    // Suhur card
+    c.fillRoundRect(64, cardY, cardW, cardH, 24, [255, 255, 255], 0.12)
+    c.strokeRoundRect(64, cardY, cardW, cardH, 24, 1.5, [167, 243, 208], 0.45)
+    c.drawText('СУХУР (ФАДЖР)', 96, cardY + 52, 'reg26', [167, 243, 208], 0.95)
+    c.drawText(spec.suhurTime || '--:--', 96, cardY + 124, 'bold50', [255, 255, 255], 1)
+
+    // Iftar card
+    const rx = 64 + cardW + gap
+    c.fillRoundRect(rx, cardY, cardW, cardH, 24, [245, 158, 11], 0.18)
+    c.strokeRoundRect(rx, cardY, cardW, cardH, 24, 1.5, [251, 191, 36], 0.65)
+    c.drawText('ИФТАР (МАГРИБ)', rx + 32, cardY + 52, 'reg26', [253, 230, 138], 0.95)
+    c.drawText(spec.iftarTime || '--:--', rx + 32, cardY + 124, 'bold50', [255, 255, 255], 1)
+
+    c.drawText('Трекер поста · Каза · Дуа · Расписание по Крыму', 64, 560, 'reg26', [167, 243, 208], 0.85)
+    return c.toPng()
+  }
+
   if (spec.type === 'meeting') {
     let px = 64
     px += c.drawPill(px, 134, 'КОЙДЕШЛЕР · ВСТРЕЧА СЕЛА', [255, 255, 255], 0.14, [236, 253, 245], [167, 243, 208]) + 14

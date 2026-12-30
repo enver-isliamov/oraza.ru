@@ -172,3 +172,16 @@ export type CommunityMasterRow = {
   created_at: string
   updated_at: string
 }
+
+export type PrayerReminderSettingsRow = {
+  user_id: string
+  city_id: string
+  suhur_enabled: boolean
+  iftar_enabled: boolean
+  prayers_enabled: boolean
+  lead_minutes: number
+  only_during_ramadan: boolean
+  language: AppLanguage
+  updated_at?: string
+}
+

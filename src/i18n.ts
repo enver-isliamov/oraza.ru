@@ -38,6 +38,7 @@ const ruTranslation = {
         "saving": "Сохранение...",
         "saved": "Сохранено",
         "deleted": "Удалено",
+        "offline_banner": "Нет сети — намазы, Рамазан-трекер и обряды работают офлайн.",
         "invalid_payment_url": "Укажите корректную ссылку CloudTips (https://pay.cloudtips.ru/...)"
       },
       "auth": {
@@ -292,6 +293,7 @@ const ruTranslation = {
         "isha_desc": "Ночной намаз",
         "share": "Поделиться расписанием",
         "share_copied": "Расписание и ссылка скопированы",
+        "download_card": "Скачать PNG-открытку",
         "crimea_cities_links": "Намазы в городах Крыма"
       },
       "calendar": {
@@ -541,6 +543,7 @@ const ruTranslation = {
         "directory_title": "Исторические и современные сёла Крыма",
         "directory_count": "Найдено сёл: {{count}}",
         "directory_empty": "По вашему запросу сёла не найдены.",
+        "show_more_villages": "Показать ещё (осталось {{count}})",
         "edit_meeting_title": "Редактировать встречу",
         "organizer_email_label": "Email организатора",
         "time_label": "Время",
@@ -600,8 +603,23 @@ const ruTranslation = {
           "help_request_new": "Новое обращение",
           "system": "Система",
           "comment_reply": "Ответ",
-          "mention": "Упоминание"
+          "mention": "Упоминание",
+          "prayer_reminder": "Напоминание",
+          "admin_alert": "Модерация"
         },
+        "reminders_title": "Напоминания о сухуре, ифтаре и намазах",
+        "reminders_desc": "Приходят через Web Push и/или Telegram по расписанию выбранного города Крыма.",
+        "reminder_suhur": "Напоминать о сухуре (Фаджр)",
+        "reminder_iftar": "Напоминать об ифтаре (Магриб)",
+        "reminder_prayers": "Все 5 ежедневных намазов",
+        "reminder_ramadan_only": "Только в месяц Рамазан",
+        "reminder_city_label": "Город Крыма",
+        "reminder_lead_label": "За сколько минут",
+        "reminder_lead_min": "За {{count}} мин",
+        "reminder_save": "Сохранить напоминания",
+        "reminder_saved": "Настройки напоминаний сохранены",
+        "reminder_channel_hint": "Чтобы получать оповещения, включите Web Push выше или привяжите Telegram в профиле.",
+        "reminder_migration_pending": "Обновление базы данных для рассылки напоминаний ожидает применения.",
         "toast": {
           "iphone_pwa_needed": "На iPhone уведомления работают только если добавить приложение на экран \"Домой\" (Поделиться -> На экран \"Домой\")",
           "sw_not_supported": "Ваш браузер не поддерживает Service Workers",
@@ -951,6 +969,10 @@ const ruTranslation = {
         "iftar_label": "Время ифтара (Магриб)",
         "show_live_timer": "Показать живой таймер Сухур / Ифтар",
         "hide_live_timer": "Скрыть живой таймер",
+        "share_btn": "Поделиться",
+        "share_copied": "Расписание сухура и ифтара скопировано",
+        "download_card": "Открытка",
+        "reminders_btn": "Напоминать",
         "home_countdown_title": "Рамазан {{year}} · через {{days}} дн.",
         "home_countdown_sub": "Трекер поста, каза, дуа и фитр-садака",
         "prayer_shortcut": "Рамазан-режим: пост, каза и дуа",
@@ -1028,6 +1050,7 @@ const crhLatnTranslation = {
         "saving": "Saqlanmaqta...",
         "saved": "Saqlandı",
         "deleted": "Silindi",
+        "offline_banner": "İnternet yoq — namazlar, Ramazan trekeri ve adetler oflayn çalışa.",
         "invalid_payment_url": "Doğru CloudTips bağlantısını kiritiñiz (https://pay.cloudtips.ru/...)"
       },
       "auth": {
@@ -1282,6 +1305,7 @@ const crhLatnTranslation = {
         "isha_desc": "Yatsı namazı",
         "share": "Cedvelni paylaşmaq",
         "share_copied": "Cedvel ve bağlantı kopiyalandı",
+        "download_card": "PNG kartını endirmek",
         "crimea_cities_links": "Qırım şeerlerinde namaz vaqıtları"
       },
       "calendar": {
@@ -1528,6 +1552,7 @@ const crhLatnTranslation = {
         "directory_title": "Qırımnıñ tarihiy ve şimdiki köyleri",
         "directory_count": "Tapılğan köyler: {{count}}",
         "directory_empty": "Qıdırış boyunça köy tapılmadı.",
+        "show_more_villages": "Daa çoq köstermek (qaldı {{count}})",
         "edit_meeting_title": "Körüşüvni deñiştirmek",
         "organizer_email_label": "Teşkilâtçı email adresi",
         "time_label": "Vaqıt",
@@ -1583,8 +1608,23 @@ const crhLatnTranslation = {
           "help_request_new": "Yañı müracaat",
           "system": "Sistema",
           "comment_reply": "Cevap",
-          "mention": "Añıluv"
+          "mention": "Añıluv",
+          "prayer_reminder": "Hatırlatma",
+          "admin_alert": "Moderatsiya"
         },
+        "reminders_title": "Saur, iftar ve namaz hatırlatmaları",
+        "reminders_desc": "Saylanğan Qırım şeeriniñ cedveline köre Web Push ve/ya da Telegram vastasınen kele.",
+        "reminder_suhur": "Saurnı hatırlatmaq (Saba)",
+        "reminder_iftar": "İftarnı hatırlatmaq (Aqşam)",
+        "reminder_prayers": "Er künki 5 namaz",
+        "reminder_ramadan_only": "Tek Ramazan ayında",
+        "reminder_city_label": "Qırım şeeri",
+        "reminder_lead_label": "Qaç daqqa evel",
+        "reminder_lead_min": "{{count}} daqqa evel",
+        "reminder_save": "Hatırlatmalarnı saqlamaq",
+        "reminder_saved": "Hatırlatma ayarları saqlandı",
+        "reminder_channel_hint": "Hatırlatma almaq içün yuqarıda Web Push-nı qoşuñız ya da profilde Telegram bağlañız.",
+        "reminder_migration_pending": "Hatırlatma yollavı içün malümat bazası yañartıluvı beklene.",
         "toast": {
           "iphone_pwa_needed": "iPhone-da bildirmeler tek ilâve \"Ana ekranga\" qoşulğan olsa çalışa",
           "sw_not_supported": "Brauzeriñiz Service Workers desteklemey",
@@ -1934,6 +1974,10 @@ const crhLatnTranslation = {
         "iftar_label": "İftar vaqtı (Mağrib)",
         "show_live_timer": "Sahur / İftar canlı sayacını köstermek",
         "hide_live_timer": "Canlı sayacnı gizlemek",
+        "share_btn": "Paylaşmaq",
+        "share_copied": "Saur ve iftar cedveli kopiyalandı",
+        "download_card": "Kart",
+        "reminders_btn": "Hatırlatma",
         "home_countdown_title": "Ramazan {{year}} · {{days}} kün qaldı",
         "home_countdown_sub": "Oraza trekeri, qaza, dua ve fitre sadaqası",
         "prayer_shortcut": "Ramazan rejimi: oraza, qaza ve dua",

@@ -5,17 +5,20 @@ import { format } from 'date-fns'
 import { getDateFnsLocale, formatLocalizedNumber } from '../lib/dateLocales'
 import { pickLocalizedText } from '../lib/crhTranslit'
 import {
+  Bell,
   BookOpen,
   Calendar,
   Check,
   CheckCircle2,
   Copy,
   ExternalLink,
+  ImageDown,
   MapPin,
   Minus,
   Moon,
   Plus,
   RotateCcw,
+  Share2,
   ShieldCheck,
   Sparkles,
   Star,
@@ -183,6 +186,42 @@ export default function Ramadan() {
     }
   }
 
+  const handleShareRamadanCard = async () => {
+    const cityKey = city.isGeolocation ? 'simferopol' : city.id
+    const shareUrl = `https://oraza.ru/ramadan`
+    const statusLine =
+      status.phase === 'during' && status.currentDay
+        ? t('ramadan.day_badge', { day: status.currentDay, total: status.season.daysCount })
+        : t('ramadan.days_left', { count: status.daysUntilStart })
+    const text = [
+      `${t('ramadan.title')} — ${cityDisplayName} (${statusLine})`,
+      `${t('ramadan.suhur_label')}: ${todayPrayers.fajr}`,
+      `${t('ramadan.iftar_label')}: ${todayPrayers.maghrib}`,
+      shareUrl,
+    ].join('\n')
+
+    reachGoal('ramadan_card_shared', { city: cityKey })
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `${t('ramadan.title')} — ${cityDisplayName}`,
+          text,
+          url: shareUrl,
+        })
+        return
+      } catch {
+        // User canceled share sheet
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success(t('ramadan.share_copied'))
+    } catch {
+      toast.error(t('common.error'))
+    }
+  }
+
   const tabs: Array<{ id: RamadanTab; label: string; icon: typeof Calendar }> = [
     { id: 'tracker', label: t('ramadan.tab_tracker'), icon: Calendar },
     { id: 'qaza', label: t('ramadan.tab_qaza'), icon: RotateCcw },
@@ -325,6 +364,35 @@ export default function Ramadan() {
                 </span>
               </button>
             )}
+
+            <div className="grid grid-cols-3 gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={handleShareRamadanCard}
+                className="flex flex-col sm:flex-row items-center justify-center gap-1 text-[11px] font-semibold bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl py-2 px-1 transition-colors"
+              >
+                <Share2 className="w-3.5 h-3.5 flex-shrink-0" />
+                <span className="leading-tight whitespace-nowrap">{t('ramadan.share_btn')}</span>
+              </button>
+              <a
+                href={`/api/og?type=ramadan&city=${city.isGeolocation ? 'simferopol' : city.id}&download=1`}
+                download={`oraza-ramadan-${city.isGeolocation ? 'simferopol' : city.id}.png`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex flex-col sm:flex-row items-center justify-center gap-1 text-[11px] font-semibold bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl py-2 px-1 transition-colors"
+              >
+                <ImageDown className="w-3.5 h-3.5 flex-shrink-0" />
+                <span className="leading-tight whitespace-nowrap">{t('ramadan.download_card')}</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => navigate('/notifications#reminders')}
+                className="flex flex-col sm:flex-row items-center justify-center gap-1 text-[11px] font-semibold bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/35 text-amber-100 rounded-xl py-2 px-1 transition-colors"
+              >
+                <Bell className="w-3.5 h-3.5 flex-shrink-0" />
+                <span className="leading-tight whitespace-nowrap">{t('ramadan.reminders_btn')}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

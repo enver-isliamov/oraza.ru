@@ -17,7 +17,7 @@ declare let self: ServiceWorkerGlobalScope & {
 
 const LEGACY_CACHES = ['oraza-v4', 'oraza-static-v4', 'oraza-api-v4']
 const PUBLIC_SUPABASE_TABLES_RE =
-  /\/rest\/v1\/(prayer_times|ethno_events|rituals|ritual_steps|app_settings)(\?|$)/
+  /\/rest\/v1\/(prayer_times|ethno_events|rituals|ritual_steps|app_settings|community_masters)(\?|$)/
 const SAFE_INTERNAL_PATH_RE = /^\/[a-zA-Z0-9/_?=&%-]*$/
 
 self.skipWaiting()

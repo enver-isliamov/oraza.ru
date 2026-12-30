@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   MapPin,
@@ -340,12 +340,21 @@ export default function CrimeaVillagesMap({
     setViewport(DEFAULT_VIEWPORT)
   }
 
-  const handleWheel = (e: ReactWheelEvent<SVGSVGElement>) => {
-    if (!e.ctrlKey && !e.metaKey && viewport.zoom <= 1.01 && e.deltaY > 0) return
-    e.preventDefault()
-    const factor = e.deltaY < 0 ? 1.25 : 0.8
-    setViewport((prev) => clampViewport({ ...prev, zoom: prev.zoom * factor }))
-  }
+  const zoomRef = useRef(viewport.zoom)
+  zoomRef.current = viewport.zoom
+
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const onNativeWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey && zoomRef.current <= 1.01 && e.deltaY > 0) return
+      e.preventDefault()
+      const factor = e.deltaY < 0 ? 1.25 : 0.8
+      setViewport((prev) => clampViewport({ ...prev, zoom: prev.zoom * factor }))
+    }
+    svg.addEventListener('wheel', onNativeWheel, { passive: false })
+    return () => svg.removeEventListener('wheel', onNativeWheel)
+  }, [])
 
   const handlePointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (viewport.zoom <= 1.01 || e.button !== 0) return
@@ -507,7 +516,6 @@ export default function CrimeaVillagesMap({
           }`}
           role="img"
           aria-label={t('meetings.map_aria_label')}
-          onWheel={handleWheel}
           onDoubleClick={(e) => {
             const svg = svgRef.current
             if (!svg) return
