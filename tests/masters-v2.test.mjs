@@ -114,4 +114,23 @@ describe('Masters 2.0 review anti-fraud validation & Wave 5 regression checks', 
     assert.match(fnBody, /storageError/)
     assert.doesNotMatch(fnBody, /\.catch\(\(\) => undefined\)/)
   })
+
+  it('aborts master deletion and drains cleanup queue when removing portfolio files', () => {
+    const hookSrc = fs.readFileSync(path.join(REPO, 'src/hooks/useMasterExtras.ts'), 'utf8')
+    const cleanupStart = hookSrc.indexOf('export async function cleanupMasterPortfolioFiles')
+    assert.ok(cleanupStart >= 0, 'cleanupMasterPortfolioFiles not found')
+    const cleanupEnd = hookSrc.indexOf('\nexport ', cleanupStart + 1)
+    const cleanupBody = hookSrc.slice(cleanupStart, cleanupEnd > cleanupStart ? cleanupEnd : hookSrc.length)
+    assert.match(cleanupBody, /Promise<\{\s*error:\s*Error \| null\s*\}>/)
+    assert.match(cleanupBody, /master_portfolio_storage_cleanup_queue/)
+    assert.match(cleanupBody, /return\s*\{\s*error:\s*new Error\(removeError\.message\)\s*\}/)
+    assert.doesNotMatch(cleanupBody, /\bcatch\s*\{/)
+
+    const mastersSrc = fs.readFileSync(path.join(REPO, 'src/hooks/useMasters.ts'), 'utf8')
+    const delStart = mastersSrc.indexOf('export async function deleteMaster')
+    assert.ok(delStart >= 0, 'deleteMaster not found')
+    const delBody = mastersSrc.slice(delStart)
+    assert.match(delBody, /const\s*\{\s*error:\s*cleanupError\s*\}\s*=\s*await cleanupMasterPortfolioFiles\(id\)/)
+    assert.match(delBody, /if\s*\(cleanupError\)\s*\{\s*return\s*\{\s*error:\s*cleanupError\s*\}/)
+  })
 })

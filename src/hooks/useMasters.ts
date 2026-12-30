@@ -1,6 +1,6 @@
 import useSWR, { mutate } from 'swr'
 import { CommunityMasterRow, MasterCategory, supabase } from '../lib/supabase'
-import { cleanupMasterPortfolioFiles } from './useMasterExtras'
+import { ADMIN_MASTER_REVIEWS_SWR_KEY, cleanupMasterPortfolioFiles } from './useMasterExtras'
 
 export const APPROVED_MASTERS_SWR_KEY = 'community_masters_approved'
 export const ADMIN_MASTERS_SWR_KEY = 'community_masters_admin'
@@ -176,11 +176,18 @@ export async function moderateMaster(params: {
 }
 
 export async function deleteMaster(id: string, authorId?: string | null) {
-  await cleanupMasterPortfolioFiles(id)
+  const { error: cleanupError } = await cleanupMasterPortfolioFiles(id)
+  if (cleanupError) {
+    return { error: cleanupError }
+  }
   const { error } = await supabase.from('community_masters').delete().eq('id', id)
   if (!error) {
     await mutate(ADMIN_MASTERS_SWR_KEY)
     await mutate(APPROVED_MASTERS_SWR_KEY)
+    await mutate(`master_photos_${id}`)
+    await mutate(`master_reviews_${id}`)
+    await mutate(ADMIN_MASTER_REVIEWS_SWR_KEY)
+    await mutate((key) => typeof key === 'string' && key.startsWith('master_photos_batch_'))
     if (authorId) await mutate(`community_masters_mine_${authorId}`)
   }
   return { error }
