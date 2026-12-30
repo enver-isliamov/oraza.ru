@@ -118,4 +118,74 @@ describe('RFC 5545 .ics export generator', () => {
     assert.match(ics, /SUMMARY:Ораза Байрам\r\n/)
     assert.match(ics, /SUMMARY:Ночь Предопределения\r\n/)
   })
+
+  it('uses UTC timestamps without Europe/Simferopol for unsnapped geolocation exports', () => {
+    const geoCity = {
+      id: 'geo',
+      nameRu: 'Моё местоположение',
+      nameCrh: 'Menim yerim',
+      lat: 52.37,
+      lng: 4.89,
+      isGeolocation: true,
+    }
+    const labels = { fajr: 'Фаджр', dhuhr: 'Зухр', asr: 'Аср', maghrib: 'Магриб', isha: 'Иша', suhur: 'Сухур', iftar: 'Ифтар' }
+    const monthRows = calMod.buildMonthlyPrayerSchedule(2027, 1, geoCity)
+    const monthIcs = calMod.generateMonthlyPrayerIcs(monthRows, geoCity, geoCity.nameRu, {
+      mode: 'suhur_iftar',
+      calendarName: 'ORAZA Geo',
+      labels,
+      alarmMinutes: 15,
+    })
+    assert.equal(monthIcs.includes('Europe/Simferopol'), false)
+    assert.equal(monthIcs.includes('+0300'), false)
+    const expectedFajrUtc = monthRows[0].times.timestamps.fajr.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+    const expectedFajrEndUtc = new Date(monthRows[0].times.timestamps.fajr.getTime() + 15 * 60_000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+    assert.match(monthIcs, new RegExp(`DTSTART:${expectedFajrUtc}\\r\\nDTEND:${expectedFajrEndUtc}\\r\\n`))
+
+    const season = ramadanMod.RAMADAN_SEASONS.find((s) => s.gregorianYear === 2027)
+    const ramRows = calMod.buildRamadanSchedule(season, geoCity)
+    const ramIcs = calMod.generateRamadanIcs(season, ramRows, geoCity, geoCity.nameRu, {
+      calendarName: 'Ramadan Geo',
+      labels: { suhur: 'Сухур', iftar: 'Ифтар', qadr: 'Ночь Предопределения', eid: 'Ораза Байрам', dayPrefix: 'День' },
+      alarmMinutes: 15,
+    })
+    assert.equal(ramIcs.includes('Europe/Simferopol'), false)
+    assert.equal(ramIcs.includes('+0300'), false)
+    const expectedRamFajrUtc = ramRows[0].times.timestamps.fajr.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+    assert.match(ramIcs, new RegExp(`DTSTART:${expectedRamFajrUtc}\\r\\n`))
+  })
+
+  it('anchors Suhur events at exact Fajr time so -PT15M alarm fires 15 minutes before Fajr', () => {
+    const city = citiesMod.resolveCity({ type: 'preset', cityId: 'simferopol' })
+    const rows = calMod.buildMonthlyPrayerSchedule(2027, 1, city)
+    const first = rows[0]
+    const [fh, fm] = first.times.fajr.split(':').map(Number)
+    const startExpected = `20270201T${String(fh).padStart(2, '0')}${String(fm).padStart(2, '0')}00`
+    const endTotal = fh * 60 + fm + 15
+    const endExpected = `20270201T${String(Math.floor(endTotal / 60)).padStart(2, '0')}${String(endTotal % 60).padStart(2, '0')}00`
+
+    const monthIcs = calMod.generateMonthlyPrayerIcs([first], city, 'Симферополь', {
+      mode: 'suhur_iftar',
+      calendarName: 'ORAZA Suhur Check',
+      labels: { suhur: 'Сухур', iftar: 'Ифтар' },
+      alarmMinutes: 15,
+    })
+    assert.match(monthIcs, new RegExp(`DTSTART;TZID=Europe/Simferopol:${startExpected}\\r\\nDTEND;TZID=Europe/Simferopol:${endExpected}\\r\\n`))
+    assert.match(monthIcs, /TRIGGER:-PT15M\r\n/)
+
+    const season = ramadanMod.RAMADAN_SEASONS.find((s) => s.gregorianYear === 2027)
+    const ramRows = calMod.buildRamadanSchedule(season, city)
+    const r0 = ramRows[0]
+    const [rfh, rfm] = r0.times.fajr.split(':').map(Number)
+    const rStart = `20270208T${String(rfh).padStart(2, '0')}${String(rfm).padStart(2, '0')}00`
+    const rEndTotal = rfh * 60 + rfm + 15
+    const rEnd = `20270208T${String(Math.floor(rEndTotal / 60)).padStart(2, '0')}${String(rEndTotal % 60).padStart(2, '0')}00`
+    const ramIcs = calMod.generateRamadanIcs(season, [r0], city, 'Симферополь', {
+      calendarName: 'ORAZA Ramadan Suhur Check',
+      labels: { suhur: 'Сухур', iftar: 'Ифтар', qadr: 'Ночь Предопределения', eid: 'Ораза Байрам', dayPrefix: 'День' },
+      alarmMinutes: 15,
+    })
+    assert.match(ramIcs, new RegExp(`DTSTART;TZID=Europe/Simferopol:${rStart}\\r\\nDTEND;TZID=Europe/Simferopol:${rEnd}\\r\\n`))
+    assert.match(ramIcs, /TRIGGER:-PT15M\r\n/)
+  })
 })

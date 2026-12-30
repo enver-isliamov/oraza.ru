@@ -153,23 +153,41 @@ function formatUtcStamp(now = new Date()): string {
   return `${yyyy}${mm}${dd}T${hh}${min}${sec}Z`
 }
 
-function pushIcsHeader(lines: string[], calendarName: string, tzId: string) {
+function resolveDeviceTimeZone(): string | undefined {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+    return typeof tz === 'string' && tz.trim().length > 0 ? tz.trim() : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function pushIcsHeader(
+  lines: string[],
+  calendarName: string,
+  tzId: string | undefined,
+  includeSimferopolVtimezone: boolean
+) {
   lines.push('BEGIN:VCALENDAR')
   lines.push('VERSION:2.0')
   lines.push('PRODID:-//ORAZA.RU//Prayer Schedule//RU')
   lines.push('CALSCALE:GREGORIAN')
   lines.push('METHOD:PUBLISH')
   lines.push(`X-WR-CALNAME:${escapeIcsText(calendarName)}`)
-  lines.push(`X-WR-TIMEZONE:${tzId}`)
-  lines.push('BEGIN:VTIMEZONE')
-  lines.push(`TZID:${tzId}`)
-  lines.push('BEGIN:STANDARD')
-  lines.push('DTSTART:19700101T000000')
-  lines.push('TZOFFSETFROM:+0300')
-  lines.push('TZOFFSETTO:+0300')
-  lines.push('TZNAME:MSK')
-  lines.push('END:STANDARD')
-  lines.push('END:VTIMEZONE')
+  if (tzId) {
+    lines.push(`X-WR-TIMEZONE:${tzId}`)
+  }
+  if (includeSimferopolVtimezone) {
+    lines.push('BEGIN:VTIMEZONE')
+    lines.push('TZID:Europe/Simferopol')
+    lines.push('BEGIN:STANDARD')
+    lines.push('DTSTART:19700101T000000')
+    lines.push('TZOFFSETFROM:+0300')
+    lines.push('TZOFFSETTO:+0300')
+    lines.push('TZNAME:MSK')
+    lines.push('END:STANDARD')
+    lines.push('END:VTIMEZONE')
+  }
 }
 
 function pushTimedEvent(
@@ -177,9 +195,11 @@ function pushTimedEvent(
   opts: {
     uid: string
     dtStamp: string
-    tzId: string
-    startLocal: string
-    endLocal: string
+    useSimferopolTz: boolean
+    dateKey: string
+    timeHhmm: string
+    startUtc: Date
+    durationMinutes: number
     summary: string
     description: string
     location: string
@@ -189,8 +209,17 @@ function pushTimedEvent(
   lines.push('BEGIN:VEVENT')
   lines.push(`UID:${opts.uid}`)
   lines.push(`DTSTAMP:${opts.dtStamp}`)
-  lines.push(`DTSTART;TZID=${opts.tzId}:${opts.startLocal}`)
-  lines.push(`DTEND;TZID=${opts.tzId}:${opts.endLocal}`)
+  if (opts.useSimferopolTz) {
+    const startMin = hhmmToMinutes(opts.timeHhmm)
+    lines.push(`DTSTART;TZID=Europe/Simferopol:${formatLocalDateTime(opts.dateKey, startMin)}`)
+    lines.push(
+      `DTEND;TZID=Europe/Simferopol:${formatLocalDateTime(opts.dateKey, startMin + opts.durationMinutes)}`
+    )
+  } else {
+    const endUtc = new Date(opts.startUtc.getTime() + opts.durationMinutes * 60_000)
+    lines.push(`DTSTART:${formatUtcStamp(opts.startUtc)}`)
+    lines.push(`DTEND:${formatUtcStamp(endUtc)}`)
+  }
   lines.push(`SUMMARY:${escapeIcsText(opts.summary)}`)
   lines.push(`DESCRIPTION:${escapeIcsText(opts.description)}`)
   lines.push(`LOCATION:${escapeIcsText(opts.location)}`)
@@ -215,25 +244,25 @@ export function generateMonthlyPrayerIcs(
     alarmMinutes?: number
   }
 ): string {
-  const tzId = city.timeZone || 'Europe/Simferopol'
+  const useSimferopolTz = city.timeZone === 'Europe/Simferopol'
+  const headerTz = useSimferopolTz ? 'Europe/Simferopol' : city.timeZone || resolveDeviceTimeZone()
   const dtStamp = formatUtcStamp()
   const alarmMinutes = options.alarmMinutes ?? 15
   const citySlug = (city.isGeolocation ? 'geo' : city.id).replace(/[^a-z0-9_-]/gi, '')
   const lines: string[] = []
 
-  pushIcsHeader(lines, options.calendarName, tzId)
+  pushIcsHeader(lines, options.calendarName, headerTz, useSimferopolTz)
 
   for (const row of rows) {
     if (options.mode === 'suhur_iftar') {
-      const fajrMin = hhmmToMinutes(row.times.fajr)
-      const maghribMin = hhmmToMinutes(row.times.maghrib)
-
       pushTimedEvent(lines, {
         uid: `oraza-suhur-${citySlug}-${row.dateKey}@oraza.ru`,
         dtStamp,
-        tzId,
-        startLocal: formatLocalDateTime(row.dateKey, fajrMin - 15),
-        endLocal: formatLocalDateTime(row.dateKey, fajrMin),
+        useSimferopolTz,
+        dateKey: row.dateKey,
+        timeHhmm: row.times.fajr,
+        startUtc: row.times.timestamps.fajr,
+        durationMinutes: 15,
         summary: `${options.labels.suhur || 'Сухур'} (${row.times.fajr})`,
         description: `${cityDisplayName} — oraza.ru/prayer-times`,
         location: cityDisplayName,
@@ -243,9 +272,11 @@ export function generateMonthlyPrayerIcs(
       pushTimedEvent(lines, {
         uid: `oraza-iftar-${citySlug}-${row.dateKey}@oraza.ru`,
         dtStamp,
-        tzId,
-        startLocal: formatLocalDateTime(row.dateKey, maghribMin),
-        endLocal: formatLocalDateTime(row.dateKey, maghribMin + 20),
+        useSimferopolTz,
+        dateKey: row.dateKey,
+        timeHhmm: row.times.maghrib,
+        startUtc: row.times.timestamps.maghrib,
+        durationMinutes: 20,
         summary: `${options.labels.iftar || 'Ифтар'} (${row.times.maghrib})`,
         description: `${cityDisplayName} — oraza.ru/prayer-times`,
         location: cityDisplayName,
@@ -253,14 +284,15 @@ export function generateMonthlyPrayerIcs(
       })
     } else {
       for (const prayerKey of OBLIGATORY_PRAYER_KEYS) {
-        const startMin = hhmmToMinutes(row.times[prayerKey])
         const label = options.labels[prayerKey] || prayerKey
         pushTimedEvent(lines, {
           uid: `oraza-${prayerKey}-${citySlug}-${row.dateKey}@oraza.ru`,
           dtStamp,
-          tzId,
-          startLocal: formatLocalDateTime(row.dateKey, startMin),
-          endLocal: formatLocalDateTime(row.dateKey, startMin + 15),
+          useSimferopolTz,
+          dateKey: row.dateKey,
+          timeHhmm: row.times[prayerKey],
+          startUtc: row.times.timestamps[prayerKey],
+          durationMinutes: 15,
           summary: `${label} (${row.times[prayerKey]})`,
           description: `${cityDisplayName} — oraza.ru/prayer-times`,
           location: cityDisplayName,
@@ -291,25 +323,26 @@ export function generateRamadanIcs(
     alarmMinutes?: number
   }
 ): string {
-  const tzId = city.timeZone || 'Europe/Simferopol'
+  const useSimferopolTz = city.timeZone === 'Europe/Simferopol'
+  const headerTz = useSimferopolTz ? 'Europe/Simferopol' : city.timeZone || resolveDeviceTimeZone()
   const dtStamp = formatUtcStamp()
   const alarmMinutes = options.alarmMinutes ?? 15
   const citySlug = (city.isGeolocation ? 'geo' : city.id).replace(/[^a-z0-9_-]/gi, '')
   const lines: string[] = []
 
-  pushIcsHeader(lines, options.calendarName, tzId)
+  pushIcsHeader(lines, options.calendarName, headerTz, useSimferopolTz)
 
   for (const row of rows) {
     const dayTag = `${options.labels.dayPrefix} ${row.dayNumber}`
-    const fajrMin = hhmmToMinutes(row.times.fajr)
-    const maghribMin = hhmmToMinutes(row.times.maghrib)
 
     pushTimedEvent(lines, {
       uid: `oraza-ramadan-${season.gregorianYear}-suhur-${citySlug}-${row.dayNumber}@oraza.ru`,
       dtStamp,
-      tzId,
-      startLocal: formatLocalDateTime(row.dateKey, fajrMin - 15),
-      endLocal: formatLocalDateTime(row.dateKey, fajrMin),
+      useSimferopolTz,
+      dateKey: row.dateKey,
+      timeHhmm: row.times.fajr,
+      startUtc: row.times.timestamps.fajr,
+      durationMinutes: 15,
       summary: `${options.labels.suhur} · ${dayTag} (${row.times.fajr})`,
       description: `${cityDisplayName} — oraza.ru/ramadan`,
       location: cityDisplayName,
@@ -319,9 +352,11 @@ export function generateRamadanIcs(
     pushTimedEvent(lines, {
       uid: `oraza-ramadan-${season.gregorianYear}-iftar-${citySlug}-${row.dayNumber}@oraza.ru`,
       dtStamp,
-      tzId,
-      startLocal: formatLocalDateTime(row.dateKey, maghribMin),
-      endLocal: formatLocalDateTime(row.dateKey, maghribMin + 20),
+      useSimferopolTz,
+      dateKey: row.dateKey,
+      timeHhmm: row.times.maghrib,
+      startUtc: row.times.timestamps.maghrib,
+      durationMinutes: 20,
       summary: `${options.labels.iftar} · ${dayTag} (${row.times.maghrib})`,
       description: `${cityDisplayName} — oraza.ru/ramadan`,
       location: cityDisplayName,
