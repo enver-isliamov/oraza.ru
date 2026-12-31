@@ -148,11 +148,9 @@ function Profile() {
     await i18n.changeLanguage(lang);
     reachGoal('language_changed', { lang, source: 'profile' });
     if (user) {
-      mutate(
-        `profile_${user.id}`,
-        (prev: typeof profile) => (prev ? { ...prev, language: lang } : prev),
-        false
-      );
+      if (profile) {
+        void mutate(`profile_${user.id}`, { ...profile, language: lang }, false);
+      }
       try {
         const { error } = await supabase
           .from('profiles')

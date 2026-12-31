@@ -30,11 +30,9 @@ export default function Header() {
     await i18n.changeLanguage(nextLang)
     reachGoal('language_changed', { lang: nextLang, source: 'header' })
     if (user) {
-      mutate(
-        `profile_${user.id}`,
-        (prev: typeof profile) => (prev ? { ...prev, language: nextLang } : prev),
-        false
-      )
+      if (profile) {
+        void mutate(`profile_${user.id}`, { ...profile, language: nextLang }, false)
+      }
       try {
         await supabase.from('profiles').update({ language: nextLang }).eq('id', user.id)
       } catch {
