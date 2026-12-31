@@ -147,6 +147,17 @@ export function useFundPhotoReports(targetType: 'meeting' | 'help_request', targ
   }
 
   const deletePhotoReport = async (report: FundPhotoReportRow): Promise<{ error: Error | null }> => {
+    const storagePath = report.storage_path?.trim()
+    if (storagePath) {
+      const { error: storageError } = await supabase.storage
+        .from(FUND_REPORTS_BUCKET)
+        .remove([storagePath])
+
+      if (storageError && !/not found|404/i.test(storageError.message)) {
+        return { error: new Error(storageError.message) }
+      }
+    }
+
     const { error: deleteError } = await supabase
       .from('fund_photo_reports')
       .delete()
@@ -156,7 +167,6 @@ export function useFundPhotoReports(targetType: 'meeting' | 'help_request', targ
       return { error: new Error(deleteError.message) }
     }
 
-    await supabase.storage.from(FUND_REPORTS_BUCKET).remove([report.storage_path]).catch(() => undefined)
     await invalidateTargetCaches()
     return { error: null }
   }

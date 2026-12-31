@@ -174,11 +174,12 @@ export default async function handler(req, res) {
       }
     } else {
       const section = getQueryParam(req, 'section').trim().toLowerCase() || 'home'
-      const meta = SECTION_OG_META[section] || SECTION_OG_META.home
+      const safeSection = Object.prototype.hasOwnProperty.call(SECTION_OG_META, section) ? section : 'home'
+      const meta = SECTION_OG_META[safeSection]
       spec = {
         type: 'default',
         ...meta,
-        domainLabel: section === 'home' ? 'oraza.ru' : `oraza.ru/${section}`,
+        domainLabel: safeSection === 'home' ? 'oraza.ru' : `oraza.ru/${safeSection}`,
       }
     }
 

@@ -15,12 +15,20 @@ import SectionTabs from '../components/SectionTabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { Button } from '../components/ui/button';
 
+function parseDateOnly(dateStr: string): Date {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr);
+  if (match) {
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0);
+  }
+  return new Date(dateStr);
+}
+
 function EthnoCalendar() {
   const { t, i18n } = useTranslation();
   const seo = STATIC_SEO_ROUTES['/ethno-calendar'];
   useSeoMeta({ title: seo.title, description: seo.description, canonicalPath: seo.path, ogImage: seo.ogImage });
   const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [selectedEvent, setSelectedEvent] = useState<EthnoEventRow | null>(null);
+  const [selectedEvents, setSelectedEvents] = useState<EthnoEventRow[]>([]);
   const { events, loading, upcoming } = useEthnoEvents();
 
   const currentLocale = getDateFnsLocale(i18n.language);
@@ -41,6 +49,8 @@ function EthnoCalendar() {
     t('calendar.mon'), t('calendar.tue'), t('calendar.wed'),
     t('calendar.thu'), t('calendar.fri'), t('calendar.sat'), t('calendar.sun')
   ];
+
+  const firstSelectedEvent = selectedEvents[0] ?? null;
 
   return (
     <div className="animate-fade-in min-h-screen bg-gray-50">
@@ -83,7 +93,7 @@ function EthnoCalendar() {
               return (
                 <div
                   key={day.toISOString()}
-                  onClick={() => hasEvent && setSelectedEvent(dayEvents[0])}
+                  onClick={() => hasEvent && setSelectedEvents(dayEvents)}
                   className={`aspect-square border-b border-r border-gray-100 p-1 relative ${
                     hasEvent ? 'cursor-pointer hover:bg-emerald-50' : ''
                   } ${!isCurrentMonth ? 'bg-gray-50' : ''}`}
@@ -133,11 +143,11 @@ function EthnoCalendar() {
         ) : (
           <div className="space-y-3">
             {upcoming(5).map(event => {
-              const d = new Date(event.event_date);
+              const d = parseDateOnly(event.event_date);
               return (
                 <div
                   key={event.id}
-                  onClick={() => setSelectedEvent(event)}
+                  onClick={() => setSelectedEvents([event])}
                   className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 cursor-pointer touch-feedback"
                 >
                   <div className="flex items-start gap-4">
@@ -165,61 +175,83 @@ function EthnoCalendar() {
         )}
       </div>
 
-      <Dialog open={Boolean(selectedEvent)} onOpenChange={(open) => !open && setSelectedEvent(null)}>
-        <DialogContent className="sm:max-w-md">
-          {selectedEvent && (
-            <>
-              <DialogHeader className="pr-8">
-                <div className="flex items-start gap-4">
-                  <div className="flex-shrink-0 text-center bg-emerald-50 rounded-xl p-3">
-                    <div className="text-3xl font-bold text-emerald-600">{new Date(selectedEvent.event_date).getDate()}</div>
-                    <div className="text-sm text-emerald-600 font-medium uppercase">
-                      {format(new Date(selectedEvent.event_date), 'MMM', { locale: currentLocale })}
+      <Dialog open={selectedEvents.length > 0} onOpenChange={(open) => !open && setSelectedEvents([])}>
+        <DialogContent className="sm:max-w-md max-h-[85vh] overflow-y-auto">
+          {firstSelectedEvent && (() => {
+            const firstDate = parseDateOnly(firstSelectedEvent.event_date);
+            return (
+              <>
+                <DialogHeader className="pr-8">
+                  <div className="flex items-start gap-4">
+                    <div className="flex-shrink-0 text-center bg-emerald-50 rounded-xl p-3">
+                      <div className="text-3xl font-bold text-emerald-600">{firstDate.getDate()}</div>
+                      <div className="text-sm text-emerald-600 font-medium uppercase">
+                        {format(firstDate, 'MMM', { locale: currentLocale })}
+                      </div>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <DialogTitle className="text-xl font-bold text-gray-800 leading-snug">
+                        {pickLocalizedText(firstSelectedEvent.title, firstSelectedEvent.title_crh, i18n.language)}
+                      </DialogTitle>
+                      {isCrh && firstSelectedEvent.title_crh ? (
+                        <p className="text-sm text-gray-500 mt-1">{firstSelectedEvent.title}</p>
+                      ) : (
+                        firstSelectedEvent.title_crh && <p className="text-sm text-gray-500 mt-1">{pickLocalizedText(firstSelectedEvent.title, firstSelectedEvent.title_crh, 'crh-Latn')}</p>
+                      )}
                     </div>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <DialogTitle className="text-xl font-bold text-gray-800 leading-snug">
-                      {pickLocalizedText(selectedEvent.title, selectedEvent.title_crh, i18n.language)}
-                    </DialogTitle>
-                    {isCrh && selectedEvent.title_crh ? (
-                      <p className="text-sm text-gray-500 mt-1">{selectedEvent.title}</p>
-                    ) : (
-                      selectedEvent.title_crh && <p className="text-sm text-gray-500 mt-1">{pickLocalizedText(selectedEvent.title, selectedEvent.title_crh, 'crh-Latn')}</p>
-                    )}
-                  </div>
+                </DialogHeader>
+                <div className="space-y-4">
+                  {selectedEvents.map((ev, idx) => {
+                    const evDate = parseDateOnly(ev.event_date);
+                    return (
+                      <div key={ev.id} className={idx > 0 ? 'pt-4 border-t border-gray-100 space-y-3' : 'space-y-3'}>
+                        {idx > 0 && (
+                          <div>
+                            <h3 className="text-lg font-bold text-gray-800 leading-snug">
+                              {pickLocalizedText(ev.title, ev.title_crh, i18n.language)}
+                            </h3>
+                            {isCrh && ev.title_crh ? (
+                              <p className="text-sm text-gray-500 mt-0.5">{ev.title}</p>
+                            ) : (
+                              ev.title_crh && <p className="text-sm text-gray-500 mt-0.5">{pickLocalizedText(ev.title, ev.title_crh, 'crh-Latn')}</p>
+                            )}
+                          </div>
+                        )}
+                        {pickLocalizedText(ev.description || '', ev.description_crh, i18n.language) && (
+                          <div>
+                            <h3 className="font-semibold text-gray-700 mb-1">{t('calendar.description')}</h3>
+                            <p className="text-gray-600">{pickLocalizedText(ev.description || '', ev.description_crh, i18n.language)}</p>
+                          </div>
+                        )}
+                        {!isCrh && ev.description_crh && (
+                          <div>
+                            <h3 className="font-semibold text-gray-700 mb-1">{t('calendar.crh_desc')}</h3>
+                            <p className="text-gray-600 italic">{pickLocalizedText(ev.description || '', ev.description_crh, 'crh-Latn')}</p>
+                          </div>
+                        )}
+                        {isCrh && ev.description && (
+                          <div>
+                            <h3 className="font-semibold text-gray-700 mb-1">{pickLocalizedText('По-русски', 'Rusça', i18n.language)}</h3>
+                            <p className="text-gray-600 italic">{ev.description}</p>
+                          </div>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <Info className="w-4 h-4 text-emerald-600" />
+                          <span className="text-sm text-gray-500">
+                            {format(evDate, 'd MMMM yyyy', { locale: currentLocale })}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              </DialogHeader>
-              <div className="space-y-4">
-                {pickLocalizedText(selectedEvent.description || '', selectedEvent.description_crh, i18n.language) && (
-                  <div>
-                    <h3 className="font-semibold text-gray-700 mb-1">{t('calendar.description')}</h3>
-                    <p className="text-gray-600">{pickLocalizedText(selectedEvent.description || '', selectedEvent.description_crh, i18n.language)}</p>
-                  </div>
-                )}
-                {!isCrh && selectedEvent.description_crh && (
-                  <div>
-                    <h3 className="font-semibold text-gray-700 mb-1">{t('calendar.crh_desc')}</h3>
-                    <p className="text-gray-600 italic">{pickLocalizedText(selectedEvent.description || '', selectedEvent.description_crh, 'crh-Latn')}</p>
-                  </div>
-                )}
-                {isCrh && selectedEvent.description && (
-                  <div>
-                    <h3 className="font-semibold text-gray-700 mb-1">{pickLocalizedText('По-русски', 'Rusça', i18n.language)}</h3>
-                    <p className="text-gray-600 italic">{selectedEvent.description}</p>
-                  </div>
-                )}
-                <div className="flex items-center gap-2">
-                  <Info className="w-4 h-4 text-emerald-600" />
-                  <span className="text-sm text-gray-500">
-                    {format(new Date(selectedEvent.event_date), 'd MMMM yyyy', { locale: currentLocale })}
-                  </span>
-                </div>
-              </div>
-              <Button onClick={() => setSelectedEvent(null)} className="w-full bg-emerald-500 hover:bg-emerald-600 text-white">
-                {t('common.close')}
-              </Button>
-            </>
-          )}
+                <Button onClick={() => setSelectedEvents([])} className="w-full bg-emerald-500 hover:bg-emerald-600 text-white">
+                  {t('common.close')}
+                </Button>
+              </>
+            );
+          })()}
         </DialogContent>
       </Dialog>
     </div>

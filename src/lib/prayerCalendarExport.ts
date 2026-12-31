@@ -4,8 +4,7 @@ import {
   HijriDateInfo,
   OBLIGATORY_PRAYER_KEYS,
   calculatePrayerTimes,
-  dateKeyToMiddayDate,
-  getHijriDate,
+  getHijriDateForDateKey,
 } from './prayerEngine'
 import { ODD_QADR_NIGHTS, RamadanSeason, getRamadanDayDate } from './ramadanEngine'
 
@@ -44,7 +43,7 @@ export function buildMonthlyPrayerSchedule(
     const dateKey = `${year}-${mm}-${dd}`
     const weekdayIndex = new Date(Date.UTC(year, monthIndex0, day)).getUTCDay()
     const times = calculatePrayerTimes(dateKey, city)
-    const hijri = getHijriDate(dateKeyToMiddayDate(dateKey), city.timeZone)
+    const hijri = getHijriDateForDateKey(dateKey)
     rows.push({
       dateKey,
       dayOfMonth: day,

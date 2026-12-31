@@ -1,4 +1,12 @@
 {
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www.oraza.ru" }],
+      "destination": "https://oraza.ru/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/meetings/:id",
@@ -78,6 +86,12 @@
     },
     {
       "source": "/prayer-times/:city",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/rituals/:id",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
       ]

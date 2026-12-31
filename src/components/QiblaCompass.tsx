@@ -47,13 +47,20 @@ export default function QiblaCompass({ city, onOpenCityPicker }: QiblaCompassPro
   const [heading, setHeading] = useState<number | null>(null)
   const hasAbsoluteRef = useRef(false)
   const listeningRef = useRef(false)
+  const mountedRef = useRef(true)
+  const prevDialRef = useRef<number>(0)
+  const prevNeedleRef = useRef<number>(qiblaDeg)
 
   const handleOrientation = useCallback((event: Event) => {
     const orientEvent = event as DeviceOrientationEventWithCompass
     const isAbsoluteEvent = event.type === 'deviceorientationabsolute'
 
     let nextHeading: number | null = null
-    if (typeof orientEvent.webkitCompassHeading === 'number' && Number.isFinite(orientEvent.webkitCompassHeading)) {
+    if (
+      typeof orientEvent.webkitCompassHeading === 'number' &&
+      Number.isFinite(orientEvent.webkitCompassHeading) &&
+      orientEvent.webkitCompassHeading >= 0
+    ) {
       nextHeading = orientEvent.webkitCompassHeading
     } else if (typeof orientEvent.alpha === 'number' && Number.isFinite(orientEvent.alpha)) {
       if (isAbsoluteEvent) {
@@ -79,10 +86,12 @@ export default function QiblaCompass({ city, onOpenCityPicker }: QiblaCompassPro
   }, [handleOrientation])
 
   useEffect(() => {
+    mountedRef.current = true
     if (!needsOrientationPermission()) {
       attachListeners()
     }
     return () => {
+      mountedRef.current = false
       if (listeningRef.current) {
         window.removeEventListener('deviceorientationabsolute', handleOrientation, true)
         window.removeEventListener('deviceorientation', handleOrientation, true)
@@ -99,19 +108,31 @@ export default function QiblaCompass({ city, onOpenCityPicker }: QiblaCompassPro
     }
     try {
       const response = await ctor.requestPermission()
+      if (!mountedRef.current) return
       if (response === 'granted') {
         attachListeners()
       } else {
         setMode('denied')
       }
     } catch {
-      setMode('denied')
+      if (mountedRef.current) {
+        setMode('denied')
+      }
     }
   }
 
+  const unwrapAngle = (prev: number, next: number) => {
+    const delta = ((next - prev + 540) % 360 + 360) % 360 - 180
+    return prev + delta
+  }
+
   const isLive = mode === 'active' && heading !== null
-  const dialRotation = isLive ? -heading : 0
-  const needleRotation = isLive ? qiblaDeg - heading : qiblaDeg
+  const rawDialRotation = isLive ? -heading : 0
+  const rawNeedleRotation = isLive ? qiblaDeg - heading : qiblaDeg
+  const dialRotation = unwrapAngle(prevDialRef.current, rawDialRotation)
+  const needleRotation = unwrapAngle(prevNeedleRef.current, rawNeedleRotation)
+  prevDialRef.current = dialRotation
+  prevNeedleRef.current = needleRotation
   const isAligned = isLive && getShortestAngleDiff(heading, qiblaDeg) <= 5
 
   return (
@@ -229,7 +250,7 @@ export default function QiblaCompass({ city, onOpenCityPicker }: QiblaCompassPro
                     isAligned ? 'bg-emerald-600 text-white' : 'bg-gray-900 text-amber-400'
                   }`}
                 >
-                  <Navigation className="w-4 h-4 fill-current" />
+                  <Navigation className="w-4 h-4 fill-current -rotate-45" />
                 </div>
                 <div
                   className={`w-1 flex-1 rounded-full ${

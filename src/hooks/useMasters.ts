@@ -69,7 +69,10 @@ export function useApprovedMasters() {
         .order('is_verified', { ascending: false })
         .order('rating_avg', { ascending: false })
         .order('created_at', { ascending: false })
-      if (error) return []
+      if (error) {
+        console.error('Error fetching approved masters:', error)
+        throw error
+      }
       return (data as CommunityMasterRow[]) ?? []
     },
     { revalidateOnFocus: false }
@@ -80,7 +83,7 @@ export function useApprovedMasters() {
 export function useMasterById(id?: string | null) {
   const valid = isValidMasterUuid(id)
   const key = valid ? `community_master_${id!.trim()}` : null
-  const { data, isLoading } = useSWR<CommunityMasterRow | null>(
+  const { data, error: fetchError, isLoading } = useSWR<CommunityMasterRow | null>(
     key,
     async () => {
       const { data: row, error } = await supabase
@@ -88,7 +91,10 @@ export function useMasterById(id?: string | null) {
         .select('*')
         .eq('id', id!.trim())
         .maybeSingle()
-      if (error) return null
+      if (error) {
+        console.error('Error fetching master by id:', error)
+        throw error
+      }
       return (row as CommunityMasterRow | null) ?? null
     },
     { revalidateOnFocus: false }
@@ -96,7 +102,7 @@ export function useMasterById(id?: string | null) {
   return {
     master: valid ? (data ?? null) : null,
     loading: valid ? isLoading : false,
-    notFound: Boolean(id) && (!valid || (!isLoading && !data)),
+    notFound: Boolean(id) && (!valid || (!isLoading && !fetchError && !data)),
     refresh: () => (key ? mutate(key) : undefined),
   }
 }
@@ -111,7 +117,10 @@ export function useMyMasters(userId?: string | null) {
         .select('*')
         .eq('author_id', userId!)
         .order('created_at', { ascending: false })
-      if (error) return []
+      if (error) {
+        console.error('Error fetching user masters:', error)
+        throw error
+      }
       return (data as CommunityMasterRow[]) ?? []
     },
     { revalidateOnFocus: false }
@@ -224,6 +233,7 @@ export async function updateMaster(
     await mutate(APPROVED_MASTERS_SWR_KEY)
     await mutate(ADMIN_MASTERS_SWR_KEY)
     await mutate(`community_master_${id}`)
+    await mutate((key) => typeof key === 'string' && key.startsWith('community_masters_mine_'))
     if (authorId) await mutate(`community_masters_mine_${authorId}`)
   }
   return { data: data as CommunityMasterRow | null, error }
@@ -249,6 +259,7 @@ export async function moderateMaster(params: {
     await mutate(ADMIN_MASTERS_SWR_KEY)
     await mutate(APPROVED_MASTERS_SWR_KEY)
     await mutate(`community_master_${params.id}`)
+    await mutate((key) => typeof key === 'string' && key.startsWith('community_masters_mine_'))
   }
   return { data, error }
 }

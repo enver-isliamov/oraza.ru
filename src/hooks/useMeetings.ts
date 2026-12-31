@@ -29,12 +29,17 @@ export function useMeetings(userId?: string | null) {
   const toggleAttend = async (meetingId: string) => {
     if (!userId) return false
     const going = attending.has(meetingId)
-    if (going) {
-      await supabase.from('meeting_attendees').delete().eq('meeting_id', meetingId).eq('user_id', userId)
-    } else {
-      await supabase.from('meeting_attendees').insert({ meeting_id: meetingId, user_id: userId })
+    const { error } = going
+      ? await supabase.from('meeting_attendees').delete().eq('meeting_id', meetingId).eq('user_id', userId)
+      : await supabase.from('meeting_attendees').insert({ meeting_id: meetingId, user_id: userId })
+    if (error) {
+      console.error('Supabase: Toggle attend error:', error)
+      toast.error(error.message)
+      return false
     }
     mutate('meetings')
+    mutate(`meeting_${meetingId}`)
+    mutate(`meeting_attendees_preview_${meetingId}`)
     mutate(`user_meetings_${userId}`)
     return true
   }
@@ -42,11 +47,16 @@ export function useMeetings(userId?: string | null) {
   const toggleSubscribe = async (meetingId: string) => {
     if (!userId) return false
     const isSub = subscribed.has(meetingId)
-    if (isSub) {
-      await supabase.from('meeting_subscriptions').delete().eq('meeting_id', meetingId).eq('user_id', userId)
-    } else {
-      await supabase.from('meeting_subscriptions').insert({ meeting_id: meetingId, user_id: userId })
+    const { error } = isSub
+      ? await supabase.from('meeting_subscriptions').delete().eq('meeting_id', meetingId).eq('user_id', userId)
+      : await supabase.from('meeting_subscriptions').insert({ meeting_id: meetingId, user_id: userId })
+    if (error) {
+      console.error('Supabase: Toggle subscribe error:', error)
+      toast.error(error.message)
+      return false
     }
+    mutate('meetings')
+    mutate(`meeting_${meetingId}`)
     mutate(`user_meetings_${userId}`)
     return true
   }
@@ -59,11 +69,9 @@ export function useMeetings(userId?: string | null) {
     return { data: inserted, error }
   }
 
-  const updateMeeting = async (id: string, updates: Partial<MeetingRow>) => {
-    const meeting = meetings.find(m => m.id === id)
-    
+  const updateMeeting = async (id: string, updates: Record<string, unknown>) => {
     // Очищаем данные от undefined и системных полей, которые нельзя обновлять
-    const cleanUpdates: any = {};
+    const cleanUpdates: Record<string, unknown> = {};
     const READONLY_FIELDS = new Set([
       'attendees_count',
       'subscribers_count',
@@ -85,38 +93,25 @@ export function useMeetings(userId?: string | null) {
       }
     });
 
-    const { error } = await supabase.from('meetings').update(cleanUpdates).eq('id', id).select()
+    const { data: updatedRows, error } = await supabase
+      .from('meetings')
+      .update(cleanUpdates)
+      .eq('id', id)
+      .select('id')
     
     if (error) {
       console.error('Supabase: Update meeting error:', error);
       toast.error('Ошибка сохранения: ' + error.message);
-    } else {
-      toast.success('Данные успешно сохранены в базе');
-      mutate('meetings')
-      mutate(`meeting_${id}`) // Обновляем кэш конкретной встречи
-      
-      const { data: subs } = await supabase.from('meeting_subscriptions').select('user_id').eq('meeting_id', id)
-      if (subs && subs.length > 0) {
-        const isDateSet = meeting && !meeting.meeting_time && updates.meeting_time
-        const type = isDateSet ? 'meeting_date_set' : 'meeting_update'
-        const title = isDateSet 
-          ? `Назначено время встречи в ${meeting.village}` 
-          : (meeting ? `Встреча в ${meeting.village} обновлена` : 'Встреча обновлена')
-        const body = isDateSet
-          ? `Время встречи: ${updates.meeting_time}`
-          : 'Организатор внес изменения в детали встречи.'
-          
-        const notifications = subs.map(sub => ({
-          user_id: sub.user_id,
-          type: type,
-          title: title,
-          body: body,
-          link: `/meetings/${id}`
-        }))
-        await supabase.from('user_notifications').insert(notifications)
-      }
+      return { error }
     }
-    return { error }
+    if (!updatedRows || updatedRows.length === 0) {
+      const noPermErr = new Error('Meeting not found or insufficient permissions')
+      toast.error('Ошибка сохранения: недостаточно прав')
+      return { error: noPermErr }
+    }
+    mutate('meetings')
+    mutate(`meeting_${id}`)
+    return { error: null }
   }
 
   return {

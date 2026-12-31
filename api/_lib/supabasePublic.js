@@ -2,10 +2,17 @@
 // Never hardcodes project URLs or keys; reads runtime env vars only.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const RITUAL_ID_RE = /^[a-z0-9-]{2,64}$/
 const REQUEST_TIMEOUT_MS = 3500
 
 export function isValidUuid(value) {
   return typeof value === 'string' && UUID_RE.test(value.trim())
+}
+
+export function isValidRitualId(value) {
+  if (typeof value !== 'string') return false
+  const clean = value.trim()
+  return UUID_RE.test(clean) || RITUAL_ID_RE.test(clean)
 }
 
 function getSupabaseEnv() {
@@ -90,7 +97,7 @@ export async function fetchPublicYardym(id) {
 }
 
 export async function fetchPublicRitual(id) {
-  if (!isValidUuid(id)) return null
+  if (!isValidRitualId(id)) return null
   const cleanId = id.trim()
   const select = ['id', 'title', 'title_crh', 'subtitle', 'subtitle_crh'].join(',')
   return fetchPublicRest(`rituals?select=${encodeURIComponent(select)}&id=eq.${encodeURIComponent(cleanId)}&limit=1`)

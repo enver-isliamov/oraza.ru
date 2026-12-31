@@ -30,6 +30,9 @@ function useHybridPrayerTimes(dateStr: string, city: ResolvedCity): ComputedPray
         .eq('date', dateStr)
         .maybeSingle()
 
+      if (error) {
+        console.error('Error fetching prayer_times:', error)
+      }
       if (row && !error) {
         return buildPrayerTimesFromDbRow(row as PrayerTimeRow)
       }
@@ -97,17 +100,22 @@ export function usePrayerCompletions(userId: string | null, date: Date | string)
     if (!userId) return
     const isCompleted = completed.includes(prayerKey)
     if (isCompleted) {
-      await supabase
+      const { error: deleteError } = await supabase
         .from('prayer_completions')
         .delete()
         .eq('user_id', userId)
         .eq('date', dateStr)
         .eq('prayer_key', prayerKey)
+      if (deleteError) {
+        console.error('Error deleting prayer completion:', deleteError)
+      }
     } else {
       const { error: insertError } = await supabase
         .from('prayer_completions')
         .insert({ user_id: userId, date: dateStr, prayer_key: prayerKey })
-      if (!insertError) {
+      if (insertError) {
+        console.error('Error inserting prayer completion:', insertError)
+      } else {
         reachGoal('prayer_completed', { prayer: prayerKey })
       }
     }

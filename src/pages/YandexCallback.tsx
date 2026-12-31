@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -9,6 +9,8 @@ export const YANDEX_NONCE_KEY = 'oraza_yandex_oauth_nonce'
 export default function YandexCallback() {
   const navigate = useNavigate()
   const { t } = useTranslation()
+  const tRef = useRef(t)
+  tRef.current = t
 
   useEffect(() => {
     let cancelled = false
@@ -27,7 +29,7 @@ export default function YandexCallback() {
     const params = new URLSearchParams(window.location.search)
     const oauthErr = params.get('error')
     if (oauthErr) {
-      fail(params.get('error_description') || t('auth.yandex_error'))
+      fail(params.get('error_description') || tRef.current('auth.yandex_error'))
       return
     }
 
@@ -41,7 +43,7 @@ export default function YandexCallback() {
     }
 
     if (!code || !state || !nonce) {
-      fail(t('auth.yandex_error'))
+      fail(tRef.current('auth.yandex_error'))
       return
     }
 
@@ -53,7 +55,7 @@ export default function YandexCallback() {
         if (cancelled) return
 
         if (error || !data?.token_hash) {
-          fail(t('auth.yandex_error'))
+          fail(tRef.current('auth.yandex_error'))
           return
         }
 
@@ -71,13 +73,13 @@ export default function YandexCallback() {
         }
 
         if (verifyError) {
-          fail(verifyError.message || t('auth.yandex_error'))
+          fail(verifyError.message || tRef.current('auth.yandex_error'))
           return
         }
 
         navigate('/profile', { replace: true })
       } catch {
-        fail(t('auth.yandex_error'))
+        fail(tRef.current('auth.yandex_error'))
       }
     }
 
@@ -85,7 +87,7 @@ export default function YandexCallback() {
     return () => {
       cancelled = true
     }
-  }, [navigate, t])
+  }, [navigate])
 
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center">

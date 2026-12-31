@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -32,6 +33,15 @@ export default function MasterPortfolioSection({ master }: MasterPortfolioSectio
   const [uploading, setUploading] = useState(false)
   const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null)
   const [lightboxPhoto, setLightboxPhoto] = useState<MasterPortfolioPhotoRow | null>(null)
+
+  useEffect(() => {
+    if (!lightboxPhoto) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxPhoto(null)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [lightboxPhoto])
 
   const { photos, loading: photosLoading } = useMasterPhotos(master.id)
 
@@ -195,7 +205,7 @@ export default function MasterPortfolioSection({ master }: MasterPortfolioSectio
         )}
       </div>
 
-      {lightboxPhoto && (
+      {lightboxPhoto && createPortal(
         <div
           className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-4"
           onClick={() => setLightboxPhoto(null)}
@@ -223,7 +233,8 @@ export default function MasterPortfolioSection({ master }: MasterPortfolioSectio
               <p className="text-sm text-white/90 text-center max-w-lg">{lightboxPhoto.caption}</p>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   )

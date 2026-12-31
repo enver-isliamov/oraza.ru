@@ -37,7 +37,7 @@ import {
   PRAYER_ARABIC,
   PrayerKey,
   dateKeyToMiddayDate,
-  getHijriDate,
+  getHijriDateForDateKey,
   getNextPrayerInfo,
 } from '../lib/prayerEngine'
 import PrayerCountdown from '../components/PrayerCountdown'
@@ -115,8 +115,8 @@ function PrayerTimes() {
   const cityDisplayName = pickLocalizedText(city.nameRu, city.nameCrh, i18n.language)
 
   const hijri = useMemo(
-    () => getHijriDate(selectedDate, city.timeZone),
-    [selectedDate, city.timeZone]
+    () => getHijriDateForDateKey(selectedDateStr),
+    [selectedDateStr]
   )
   const [activeNext, setActiveNext] = useState<{ nextKey: PrayerKey; isTomorrow: boolean }>(() => {
     const info = getNextPrayerInfo(todayPrayers, tomorrowPrayers, new Date())

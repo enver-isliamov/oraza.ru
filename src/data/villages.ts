@@ -1,4 +1,5 @@
 import { getCrhScript, toCrhScript, normalizeAppLanguage } from '../lib/crhTranslit'
+import { CRIMEA_DISTRICT_DRAW_ORDER, CRIMEA_DISTRICT_POLYGONS, CRIMEA_PENINSULA_RINGS } from './crimeaMapGeometry'
 
 export type CrimeaDistrictId =
   | 'bakhchysarai'
@@ -128,7 +129,7 @@ export const CRIMEAN_VILLAGES: readonly CrimeanVillage[] = [
   { id: 'toply', districtId: 'bilohirsk', historicalRu: 'Топлы', historicalCrh: 'Toplı', nameRu: 'Тополёвка', lat: 45.0014, lng: 34.8617 },
   { id: 'tala', districtId: 'bilohirsk', historicalRu: 'Уч-Коз', historicalCrh: 'Üç-Koz', nameRu: 'Курское', lat: 45.0258, lng: 34.9183 },
   { id: 'karabay', districtId: 'bilohirsk', historicalRu: 'Карабай', historicalCrh: 'Qarabay', nameRu: 'Богатое', lat: 45.0272, lng: 34.7564 },
-  { id: 'kuyuk-karac-bil', districtId: 'bilohirsk', historicalRu: 'Кызыл-Сюйрен', historicalCrh: 'Qaraç', nameRu: 'Красногорье', lat: 44.9708, lng: 34.5133 },
+  { id: 'kuyuk-karac-bil', districtId: 'bilohirsk', historicalRu: 'Нейзац', historicalCrh: 'Çuqurça', nameRu: 'Красногорье', lat: 44.9708, lng: 34.5133 },
   { id: 'burulca', districtId: 'bilohirsk', historicalRu: 'Бурульча', historicalCrh: 'Burulça', nameRu: 'Ароматное', lat: 45.0033, lng: 34.3958 },
   { id: 'aylan', districtId: 'bilohirsk', historicalRu: 'Айлянма', historicalCrh: 'Aylanma', nameRu: 'Поворотное', lat: 44.9922, lng: 34.6778 },
 
@@ -170,7 +171,7 @@ export const CRIMEAN_VILLAGES: readonly CrimeanVillage[] = [
   { id: 'kacha', districtId: 'sevastopol', historicalRu: 'Кача', historicalCrh: 'Qaça', nameRu: 'Кача', lat: 44.7778, lng: 33.5494 },
   { id: 'uykun', districtId: 'sevastopol', historicalRu: 'Уркуста', historicalCrh: 'Urkusta', nameRu: 'Передовое', lat: 44.5131, lng: 33.8225 },
   { id: 'savakta', districtId: 'sevastopol', historicalRu: 'Саватка', historicalCrh: 'Savatqa', nameRu: 'Россошанка', lat: 44.4847, lng: 33.8467 },
-  { id: 'altar', districtId: 'sevastopol', historicalRu: 'Ай-Тодор (Байдар)', historicalCrh: 'Köl-Burun', nameRu: 'Широкое', lat: 44.4875, lng: 33.7486 },
+  { id: 'altar', districtId: 'sevastopol', historicalRu: 'Биюк-Мускомья', historicalCrh: 'Büyük-Muskomiya', nameRu: 'Широкое', lat: 44.4875, lng: 33.7486 },
   { id: 'varnutka', districtId: 'sevastopol', historicalRu: 'Варнутка', historicalCrh: 'Varnutqa', nameRu: 'Гончарное', lat: 44.4628, lng: 33.7042 },
   { id: 'kalendi', districtId: 'sevastopol', historicalRu: 'Календи', historicalCrh: 'Kalendi', nameRu: 'Подгорное', lat: 44.4425, lng: 33.8286 },
   { id: 'inkerman', districtId: 'sevastopol', historicalRu: 'Инкерман', historicalCrh: 'İnkerman', nameRu: 'Инкерман', lat: 44.6144, lng: 33.6083 },
@@ -193,12 +194,12 @@ export const CRIMEAN_VILLAGES: readonly CrimeanVillage[] = [
   { id: 'sary-gol', districtId: 'feodosia', historicalRu: 'Сарыголь', historicalCrh: 'Sarıgöl', nameRu: 'Ближнее', lat: 45.0567, lng: 35.3311 },
   { id: 'nasyb', districtId: 'feodosia', historicalRu: 'Насыпкой', historicalCrh: 'Nasipköy', nameRu: 'Насыпное', lat: 45.0419, lng: 35.2917 },
   { id: 'kiziltas-feod', districtId: 'feodosia', historicalRu: 'Кизилташ (Отуз)', historicalCrh: 'Qızıltaş', nameRu: 'Краснокаменка (Феодосия)', lat: 44.9528, lng: 35.1117 },
-  { id: 'ayvazi', districtId: 'feodosia', historicalRu: 'Карагоз (Первомайское)', historicalCrh: 'Büyük-Qaragöz', nameRu: 'Первомайское (Феодосия)', lat: 45.0472, lng: 35.1972 },
+  { id: 'ayvazi', districtId: 'kirovske', historicalRu: 'Карагоз (Первомайское)', historicalCrh: 'Büyük-Qaragöz', nameRu: 'Первомайское (Кир.)', lat: 45.0472, lng: 35.1972 },
 
   // 9. Кировский район (İslâm-Terek)
   { id: 'solhat', districtId: 'kirovske', historicalRu: 'Солхат (Старый Крым)', historicalCrh: 'Solhat (Eski Qırım)', nameRu: 'Старый Крым', lat: 45.0289, lng: 35.0919, aliases: ['Старый Крым', 'Eski Qırım'] },
   { id: 'islam-terek', districtId: 'kirovske', historicalRu: 'Ислам-Терек', historicalCrh: 'İslâm-Terek', nameRu: 'Кировское', lat: 45.2225, lng: 35.2036 },
-  { id: 'bayras', districtId: 'kirovske', historicalRu: 'Изюмовка', historicalCrh: 'Tamğacı', nameRu: 'Изюмовка', lat: 45.0608, lng: 35.1067 },
+  { id: 'bayras', districtId: 'kirovske', historicalRu: 'Тамгаджи', historicalCrh: 'Tamğacı', nameRu: 'Изюмовка', lat: 45.0608, lng: 35.1067 },
   { id: 'abay-ismail', districtId: 'kirovske', historicalRu: 'Джумай-Кесек', historicalCrh: 'Cumay-Kesek', nameRu: 'Золотое Поле', lat: 45.1467, lng: 35.0267 },
   { id: 'seyt-asan', districtId: 'kirovske', historicalRu: 'Сейит-Асан', historicalCrh: 'Seyit-Asan', nameRu: 'Журавки', lat: 45.1253, lng: 35.2175 },
   { id: 'ak-muna', districtId: 'kirovske', historicalRu: 'Шах-Мурза', historicalCrh: 'Şah-Mırza', nameRu: 'Приветное (Кировский р-н)', lat: 45.1342, lng: 35.1333 },
@@ -275,8 +276,8 @@ export const CRIMEAN_VILLAGES: readonly CrimeanVillage[] = [
   { id: 'kezlev-novooz', districtId: 'yevpatoria', historicalRu: 'Чокрак (Новоозёрное)', historicalCrh: 'Çoqraq', nameRu: 'Новоозёрное', lat: 45.3886, lng: 33.1167 },
   { id: 'kezlev-ismai', districtId: 'yevpatoria', historicalRu: 'Исмаил-Бей', historicalCrh: 'İsmail-Bey', nameRu: 'Исмаил-Бей', lat: 45.2175, lng: 33.3469 },
   { id: 'kezlev-sputnik', districtId: 'yevpatoria', historicalRu: 'Спутник (Кезлев)', historicalCrh: 'Sputnik (Kezlev)', nameRu: 'Спутник-2', lat: 45.2283, lng: 33.3328 },
-  { id: 'kezlev-gagar', districtId: 'yevpatoria', historicalRu: 'Тарпанчи', historicalCrh: 'Tarpançı', nameRu: 'Колоски', lat: 45.2200, lng: 33.2683 },
-  { id: 'kezlev-romash', districtId: 'yevpatoria', historicalRu: 'Сокур-Кую', historicalCrh: 'Soqur-Quyu', nameRu: 'Ромашкино', lat: 45.2528, lng: 33.2861 },
+  { id: 'kezlev-gagar', districtId: 'saky', historicalRu: 'Тарпанчи', historicalCrh: 'Tarpançı', nameRu: 'Колоски', lat: 45.2200, lng: 33.2683 },
+  { id: 'kezlev-romash', districtId: 'saky', historicalRu: 'Сокур-Кую', historicalCrh: 'Soqur-Quyu', nameRu: 'Ромашкино', lat: 45.2528, lng: 33.2861 },
 
   // 17. Черноморский район (Aqmeçit)
   { id: 'aqm-mezhvod', districtId: 'chornomorske', historicalRu: 'Ярылгач', historicalCrh: 'Yarılğaç', nameRu: 'Межводное', lat: 45.5819, lng: 32.8456 },
@@ -323,7 +324,7 @@ export const CRIMEAN_VILLAGES: readonly CrimeanVillage[] = [
   { id: 'cur-sarybash', districtId: 'pervomaiske', historicalRu: 'Сары-Баш', historicalCrh: 'Sarı-Baş', nameRu: 'Сары-Баш', lat: 45.6431, lng: 33.9614 },
   { id: 'cur-stahan', districtId: 'pervomaiske', historicalRu: 'Бешуй-Эли', historicalCrh: 'Beşüy-Eli', nameRu: 'Стахановка', lat: 45.4150, lng: 33.9114 },
   { id: 'cur-stepn', districtId: 'pervomaiske', historicalRu: 'Муний', historicalCrh: 'Muniy', nameRu: 'Степное', lat: 45.6106, lng: 33.8617 },
-  { id: 'cur-susan', districtId: 'pervomaiske', historicalRu: 'Сусаннино', historicalCrh: 'Büyük-Boraş', nameRu: 'Сусанино', lat: 45.5394, lng: 33.7222 },
+  { id: 'cur-susan', districtId: 'pervomaiske', historicalRu: 'Биюк-Бузав', historicalCrh: 'Büyük-Buzav', nameRu: 'Сусанино', lat: 45.5394, lng: 33.7222 },
   { id: 'cur-voykov', districtId: 'pervomaiske', historicalRu: 'Айбар', historicalCrh: 'Aybar', nameRu: 'Войково', lat: 45.5886, lng: 33.9658 },
   { id: 'cur-gvardey', districtId: 'pervomaiske', historicalRu: 'Ак-Кую-Битак', historicalCrh: 'Aq-Quyu-Bitaq', nameRu: 'Гвардейское (Перв.)', lat: 45.6278, lng: 33.8167 },
   { id: 'cur-kalin', districtId: 'pervomaiske', historicalRu: 'Орман-Аджи', historicalCrh: 'Orman-Acı', nameRu: 'Калинино', lat: 45.7528, lng: 33.7703 },
@@ -340,7 +341,7 @@ export const CRIMEAN_VILLAGES: readonly CrimeanVillage[] = [
   { id: 'orq-magaz', districtId: 'krasnoperekopsk', historicalRu: 'Магазинка', historicalCrh: 'Mağazinka', nameRu: 'Магазинка', lat: 45.8550, lng: 34.0322 },
   { id: 'orq-orlovsk', districtId: 'krasnoperekopsk', historicalRu: 'Карача-Орлов', historicalCrh: 'Qaraça-Orlov', nameRu: 'Орловское', lat: 45.8856, lng: 33.9308 },
   { id: 'orq-pochet', districtId: 'krasnoperekopsk', historicalRu: 'Тархан (Почётное)', historicalCrh: 'Tarhan (Poçötnoye)', nameRu: 'Почётное', lat: 46.0128, lng: 33.7606 },
-  { id: 'orq-sovhoz', districtId: 'krasnoperekopsk', historicalRu: 'Память Ильича', historicalCrh: 'Qıyat-Or', nameRu: 'Совхозное', lat: 45.9756, lng: 33.8350 },
+  { id: 'orq-sovhoz', districtId: 'krasnoperekopsk', historicalRu: 'Совхозное (Ишунь)', historicalCrh: 'Sovhoznoye', nameRu: 'Совхозное', lat: 45.9756, lng: 33.8350 },
   { id: 'orq-filat', districtId: 'krasnoperekopsk', historicalRu: 'Филатовка', historicalCrh: 'Filatovka', nameRu: 'Филатовка', lat: 46.0858, lng: 33.9414 },
   { id: 'orq-suvorov', districtId: 'krasnoperekopsk', historicalRu: 'Джангара', historicalCrh: 'Canğara', nameRu: 'Суворово', lat: 46.0289, lng: 33.6881 },
   { id: 'orq-volosh', districtId: 'krasnoperekopsk', historicalRu: 'Волошино', historicalCrh: 'Voloşino', nameRu: 'Волошино', lat: 46.0828, lng: 33.7028 },
@@ -365,28 +366,20 @@ export const CRIMEAN_VILLAGES: readonly CrimeanVillage[] = [
 
   // Дополнительные сёла — Нижнегорский, Советский и Кировский районы
   { id: 'nyz-zhelyab', districtId: 'nyzhnohirskyi', historicalRu: 'Андреевка (Сейитлер)', historicalCrh: 'Andreyevka (Seyitler)', nameRu: 'Желябовка', lat: 45.3886, lng: 34.7492 },
-  { id: 'nyz-emelyan', districtId: 'nyzhnohirskyi', historicalRu: 'Акимовка', historicalCrh: 'Aqimovka', nameRu: 'Емельяновка', lat: 45.4461, lng: 34.8122 },
   { id: 'nyz-zorkino', districtId: 'nyzhnohirskyi', historicalRu: 'Дулдур', historicalCrh: 'Duldur', nameRu: 'Зоркино', lat: 45.4850, lng: 34.6914 },
-  { id: 'nyz-sadovoe', districtId: 'nyzhnohirskyi', historicalRu: 'Бюрчюн', historicalCrh: 'Bürçün', nameRu: 'Садовое (Нижн.)', lat: 45.2806, lng: 34.6778 },
   { id: 'nyz-listven', districtId: 'nyzhnohirskyi', historicalRu: 'Сеткин', historicalCrh: 'Setkin', nameRu: 'Лиственное', lat: 45.4328, lng: 34.6611 },
   { id: 'nyz-chkalovo', districtId: 'nyzhnohirskyi', historicalRu: 'Биюк-Кой', historicalCrh: 'Büyük-Köy', nameRu: 'Чкалово', lat: 45.5419, lng: 34.8350 },
   { id: 'nyz-pshenich', districtId: 'nyzhnohirskyi', historicalRu: 'Сеит-Асан', historicalCrh: 'Seyit-Asan', nameRu: 'Пшеничное', lat: 45.6431, lng: 34.7778 },
   { id: 'nyz-drofino', districtId: 'nyzhnohirskyi', historicalRu: 'Дрофино', historicalCrh: 'Drofino', nameRu: 'Дрофино', lat: 45.2528, lng: 34.7250 },
-  { id: 'sov-urozh', districtId: 'sovietskyi', historicalRu: 'Урожайное (Ички)', historicalCrh: 'Urojaynoye', nameRu: 'Урожайное', lat: 45.3208, lng: 34.9114 },
   { id: 'sov-dmitrov', districtId: 'sovietskyi', historicalRu: 'Кара-Кият (Ички)', historicalCrh: 'Qara-Qıyat (İçki)', nameRu: 'Дмитровка', lat: 45.3886, lng: 34.9906 },
   { id: 'sov-ilich', districtId: 'sovietskyi', historicalRu: 'Кырк-Ички', historicalCrh: 'Qırq-İçki', nameRu: 'Ильичёво (Сов.)', lat: 45.2806, lng: 35.0222 },
   { id: 'sov-krasnofl', districtId: 'sovietskyi', historicalRu: 'Кайнаш', historicalCrh: 'Qaynaş', nameRu: 'Краснофлотское', lat: 45.3350, lng: 34.8478 },
   { id: 'sov-nekras', districtId: 'sovietskyi', historicalRu: 'Куль-Чора', historicalCrh: 'Kül-Çora', nameRu: 'Некрасовка', lat: 45.4128, lng: 34.9250 },
-  { id: 'sov-pushk', districtId: 'sovietskyi', historicalRu: 'Китай-Ички', historicalCrh: 'Qıtay-İçki', nameRu: 'Пушкино', lat: 45.2175, lng: 34.9614 },
   { id: 'sov-zavet', districtId: 'sovietskyi', historicalRu: 'Колай-Ички', historicalCrh: 'Qolay-İçki', nameRu: 'Заветное (Сов.)', lat: 45.2528, lng: 34.9850 },
-  { id: 'kir-privetn', districtId: 'kirovske', historicalRu: 'Джума-Эли', historicalCrh: 'Cuma-Eli', nameRu: 'Приветное (Кир.)', lat: 45.1489, lng: 35.0281 },
   { id: 'kir-abrikos', districtId: 'kirovske', historicalRu: 'Найманы', historicalCrh: 'Nayman', nameRu: 'Абрикосовка', lat: 45.0914, lng: 35.0750 },
-  { id: 'kir-gold', districtId: 'kirovske', historicalRu: 'Кокей', historicalCrh: 'Kökey', nameRu: 'Золотое Поле', lat: 45.1186, lng: 34.9669 },
-  { id: 'kir-zhemch', districtId: 'kirovske', historicalRu: 'Ай-Василь (Кир.)', historicalCrh: 'Qoy-Aran', nameRu: 'Жемчужина Крыма', lat: 45.0836, lng: 35.0281 },
-  { id: 'kir-izumrud', districtId: 'kirovske', historicalRu: 'Шах-Мурза', historicalCrh: 'Şah-Murza', nameRu: 'Изюмовка', lat: 45.0358, lng: 35.1258 },
+  { id: 'kir-zhemch', districtId: 'kirovske', historicalRu: 'Жемчужина Крыма', historicalCrh: 'Cemçujina Qırıma', nameRu: 'Жемчужина Крыма', lat: 45.0836, lng: 35.0281 },
   { id: 'kir-tokarev', districtId: 'kirovske', historicalRu: 'Ташлы-Яр', historicalCrh: 'Taşlı-Yar', nameRu: 'Токарево', lat: 45.2450, lng: 35.2222 },
   { id: 'kir-yarkopol', districtId: 'kirovske', historicalRu: 'Кызыл-Терчек', historicalCrh: 'Qızıl-Terçek', nameRu: 'Яркое Поле (Кир.)', lat: 45.1904, lng: 35.2028 },
-  { id: 'kir-pervomay', districtId: 'kirovske', historicalRu: 'Насипкой', historicalCrh: 'Nasipköy (Kir.)', nameRu: 'Первомайское (Кир.)', lat: 45.0608, lng: 35.1950 },
 
   // Дополнительные сёла — Красногвардейский район (Qurman)
   { id: 'kur-krasnozn', districtId: 'krasnohvardiiske', historicalRu: 'Карангит', historicalCrh: 'Qaranğıt', nameRu: 'Краснознаменка', lat: 45.2914, lng: 33.9978 },
@@ -427,13 +420,10 @@ export const CRIMEAN_VILLAGES: readonly CrimeanVillage[] = [
   { id: 'simf-ukrom', districtId: 'simferopol', historicalRu: 'Яны-Сарабуз', historicalCrh: 'Yañı-Sarabuz', nameRu: 'Укромное', lat: 45.0586, lng: 34.0172 },
   { id: 'simf-perovo', districtId: 'simferopol', historicalRu: 'Бадана', historicalCrh: 'Badana', nameRu: 'Перово', lat: 44.9222, lng: 34.0419 },
   { id: 'simf-rodnik', districtId: 'simferopol', historicalRu: 'Кульчук', historicalCrh: 'Külçük', nameRu: 'Родниково', lat: 45.0358, lng: 33.9414 },
-  { id: 'bil-kurskoe', districtId: 'bilohirsk', historicalRu: 'Кишлав', historicalCrh: 'Qışlav', nameRu: 'Курское', lat: 45.0281, lng: 34.9308 },
-  { id: 'bil-bogatoe', districtId: 'bilohirsk', historicalRu: 'Бахчи-Эли', historicalCrh: 'Bağça-Eli', nameRu: 'Богатое', lat: 45.0172, lng: 34.7606 },
   { id: 'bil-michur', districtId: 'bilohirsk', historicalRu: 'Кабурчак', historicalCrh: 'Qaburçaq', nameRu: 'Мичуринское', lat: 45.0836, lng: 34.7250 },
   { id: 'bil-chernop', districtId: 'bilohirsk', historicalRu: 'Карачоль', historicalCrh: 'Qaraçöl', nameRu: 'Чернополье', lat: 45.0358, lng: 34.6778 },
   { id: 'bil-zemlyan', districtId: 'bilohirsk', historicalRu: 'Орталан', historicalCrh: 'Ortalan', nameRu: 'Земляничное', lat: 45.0172, lng: 34.8111 },
-  { id: 'bil-novozh', districtId: 'bilohirsk', historicalRu: 'Кой-Аран', historicalCrh: 'Qoy-Aran (Bil.)', nameRu: 'Новожиловка', lat: 45.1489, lng: 34.2300 },
-  { id: 'bil-arom', districtId: 'bilohirsk', historicalRu: 'Розановка', historicalCrh: 'Rozanovka', nameRu: 'Ароматное', lat: 45.0281, lng: 34.3778 },
+  { id: 'bil-novozh', districtId: 'bilohirsk', historicalRu: 'Кой-Аран', historicalCrh: 'Qoy-Aran', nameRu: 'Новожиловка', lat: 45.1489, lng: 34.2300 },
   { id: 'bil-litvin', districtId: 'bilohirsk', historicalRu: 'Кен-Тогай', historicalCrh: 'Keñ-Toğay', nameRu: 'Литвиненково', lat: 45.0836, lng: 34.3350 },
   { id: 'bil-krinich', districtId: 'bilohirsk', historicalRu: 'Бурундук', historicalCrh: 'Burunduq', nameRu: 'Криничное', lat: 45.0114, lng: 34.5972 },
   { id: 'bil-pchel', districtId: 'bilohirsk', historicalRu: 'Куртлук', historicalCrh: 'Qurtluq', nameRu: 'Пчелиное', lat: 44.9521, lng: 34.5419 },
@@ -441,7 +431,6 @@ export const CRIMEAN_VILLAGES: readonly CrimeanVillage[] = [
   { id: 'feo-primor', districtId: 'feodosia', historicalRu: 'Дальние Камыши', historicalCrh: 'Qamış', nameRu: 'Приморский', lat: 45.1186, lng: 35.4750 },
   { id: 'feo-beregov', districtId: 'feodosia', historicalRu: 'Коран-Эли', historicalCrh: 'Qoran-Eli', nameRu: 'Береговое (Феод.)', lat: 45.0836, lng: 35.4281 },
   { id: 'feo-kurort', districtId: 'feodosia', historicalRu: 'Нижний Отуз', historicalCrh: 'Aşağı-Otuz', nameRu: 'Курортное (Феод.)', lat: 44.9114, lng: 35.1950 },
-  { id: 'feo-shchebet', districtId: 'feodosia', historicalRu: 'Верхний Отуз', historicalCrh: 'Yuqarı-Otuz', nameRu: 'Щебетовка', lat: 44.9350, lng: 35.1586 },
   { id: 'feo-yuriev', districtId: 'feodosia', historicalRu: 'Юрьевка (Кефе)', historicalCrh: 'Yüryevka', nameRu: 'Южное', lat: 45.0172, lng: 35.2914 },
   { id: 'bakh-vilino', districtId: 'bakhchysarai', historicalRu: 'Бурлюк', historicalCrh: 'Burlük', nameRu: 'Вилино', lat: 44.8489, lng: 33.6586 },
   { id: 'bakh-peschan', districtId: 'bakhchysarai', historicalRu: 'Алма-Тамак', historicalCrh: 'Alma-Tamaq', nameRu: 'Песчаное', lat: 44.8489, lng: 33.6000 },
@@ -454,8 +443,8 @@ export const CRIMEAN_VILLAGES: readonly CrimeanVillage[] = [
   { id: 'bakh-turgen', districtId: 'bakhchysarai', historicalRu: 'Теберти', historicalCrh: 'Teberti', nameRu: 'Тургеневка', lat: 44.6967, lng: 33.8222 },
   { id: 'bakh-zhelez', districtId: 'bakhchysarai', historicalRu: 'Азек', historicalCrh: 'Azek', nameRu: 'Железнодорожное', lat: 44.7069, lng: 33.8414 },
   { id: 'bakh-dolin', districtId: 'bakhchysarai', historicalRu: 'Топчикой', historicalCrh: 'Topçıköy', nameRu: 'Долинное', lat: 44.7528, lng: 33.7703 },
-  { id: 'bakh-aromat', districtId: 'bakhchysarai', historicalRu: 'Уркуста (Бахч.)', historicalCrh: 'Urqusta (Bağç.)', nameRu: 'Аромат', lat: 44.5819, lng: 33.9414 },
-  { id: 'bakh-novopav', districtId: 'bakhchysarai', historicalRu: 'Коккоз-Павловка', historicalCrh: 'Novo-Pavlovka', nameRu: 'Новопавловка', lat: 44.8411, lng: 33.9614 },
+  { id: 'bakh-aromat', districtId: 'bakhchysarai', historicalRu: 'Витим (Аромат)', historicalCrh: 'Vitim (Aromat)', nameRu: 'Аромат', lat: 44.5819, lng: 33.9414 },
+  { id: 'bakh-novopav', districtId: 'bakhchysarai', historicalRu: 'Новопавловка', historicalCrh: 'Novopavlovka', nameRu: 'Новопавловка', lat: 44.8411, lng: 33.9614 },
   { id: 'bakh-plodov', districtId: 'bakhchysarai', historicalRu: 'Азберди', historicalCrh: 'Azberdi', nameRu: 'Плодовое', lat: 44.8631, lng: 33.8736 },
 ] as const
 
@@ -531,13 +520,51 @@ export function projectCrimeaCoords(lat: number, lng: number): { x: number; y: n
   }
 }
 
+function ringsToSvgPath(rings: readonly (readonly (readonly [number, number])[])[]): string {
+  return rings
+    .map((ring) =>
+      ring
+        .map(([lat, lng], idx) => {
+          const { x, y } = projectCrimeaCoords(lat, lng)
+          return `${idx === 0 ? 'M' : 'L'}${x} ${y}`
+        })
+        .join(' ') + ' Z'
+    )
+    .join(' ')
+}
+
+export { CRIMEA_DISTRICT_DRAW_ORDER, CRIMEA_DISTRICT_POLYGONS }
+
 export function getCrimeaCoastlinePath(): string {
-  return (
-    CRIMEA_COASTLINE_COORDS.map(([lat, lng], idx) => {
-      const { x, y } = projectCrimeaCoords(lat, lng)
-      return `${idx === 0 ? 'M' : 'L'}${x} ${y}`
-    }).join(' ') + ' Z'
-  )
+  return ringsToSvgPath(CRIMEA_PENINSULA_RINGS)
+}
+
+export function getDistrictSvgPath(districtId: CrimeaDistrictId): string {
+  const poly = CRIMEA_DISTRICT_POLYGONS[districtId]
+  return poly ? ringsToSvgPath(poly.rings) : ''
+}
+
+export function getDistrictBounds(districtId: CrimeaDistrictId): {
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+  labelX: number
+  labelY: number
+} | null {
+  const poly = CRIMEA_DISTRICT_POLYGONS[districtId]
+  if (!poly) return null
+  const nw = projectCrimeaCoords(poly.bbox.maxLat, poly.bbox.minLng)
+  const se = projectCrimeaCoords(poly.bbox.minLat, poly.bbox.maxLng)
+  const lbl = projectCrimeaCoords(poly.labelLat, poly.labelLng)
+  return {
+    minX: Math.min(nw.x, se.x),
+    maxX: Math.max(nw.x, se.x),
+    minY: Math.min(nw.y, se.y),
+    maxY: Math.max(nw.y, se.y),
+    labelX: lbl.x,
+    labelY: lbl.y,
+  }
 }
 
 export const MAP_REFERENCE_CITIES: readonly {
@@ -605,7 +632,13 @@ export function formatVillageDisplayName(village: CrimeanVillage, lang?: string 
   const primary = formatVillagePrimaryName(village, normalized)
   const primaryNorm = normalizeSearchText(primary)
   const modernNorm = normalizeSearchText(village.nameRu)
-  if (!modernNorm || primaryNorm.includes(modernNorm) || primary.includes('(')) {
+  const modernBase = normalizeSearchText(village.nameRu.replace(/\s*\([^)]*\)\s*$/g, ''))
+  if (
+    !modernNorm ||
+    primaryNorm.includes(modernNorm) ||
+    (modernBase && primaryNorm.includes(modernBase)) ||
+    primary.includes('(')
+  ) {
     return primary
   }
   return `${primary} (${village.nameRu})`
@@ -615,13 +648,12 @@ export function formatVillageSubtitle(village: CrimeanVillage, lang?: string | n
   const district = getDistrictById(village.districtId)
   const districtName = district ? formatDistrictName(district, lang) : ''
   const normalized = normalizeAppLanguage(lang)
-  const other =
-    normalized === 'ru'
-      ? village.historicalCrh
-      : village.historicalRu
   const parts: string[] = []
-  if (other && normalizeSearchText(other) !== normalizeSearchText(formatVillagePrimaryName(village, lang))) {
-    parts.push(other)
+  if (normalized === 'ru') {
+    const primary = formatVillagePrimaryName(village, normalized)
+    if (village.historicalCrh && normalizeSearchText(village.historicalCrh) !== normalizeSearchText(primary)) {
+      parts.push(village.historicalCrh)
+    }
   }
   if (districtName) {
     parts.push(districtName)
@@ -655,23 +687,103 @@ export function searchVillages(
   })
 }
 
-export function matchVillageByText(text?: string | null): CrimeanVillage | undefined {
-  if (!text) return undefined
-  const clean = normalizeSearchText(text)
-    .replace(/^(с\.|село|пгт|г\.|город|пос\.|посёлок|кой|köy)\s+/i, '')
+function stripPlacePrefix(raw: string): string {
+  return raw
     .trim()
-  if (!clean || clean.length < 3) return undefined
+    .replace(/^(с\.|село|пгт\.?|г\.|город|пос\.|посёлок|поселок|кой|koy|köy|къой)\s+/iu, '')
+    .trim()
+}
 
-  return CRIMEAN_VILLAGES.find((v) => {
-    const candidates = [
+function splitVillageQueryParts(text: string): string[] {
+  const base = stripPlacePrefix(text)
+  const parts = new Set<string>()
+  const normFull = normalizeSearchText(base)
+  if (normFull.length >= 3) parts.add(normFull)
+
+  const parenMatch = base.match(/^(.+?)\s*\(([^)]+)\)\s*$/)
+  if (parenMatch) {
+    const left = normalizeSearchText(stripPlacePrefix(parenMatch[1]))
+    const right = normalizeSearchText(stripPlacePrefix(parenMatch[2]))
+    if (left.length >= 3) parts.add(left)
+    if (right.length >= 3) parts.add(right)
+  }
+  return Array.from(parts)
+}
+
+type VillageMatchIndexEntry = {
+  v: CrimeanVillage
+  rawLower: string[]
+  normalized: string[]
+}
+
+let villageMatchIndex: VillageMatchIndexEntry[] | null = null
+
+function getVillageMatchIndex(): VillageMatchIndexEntry[] {
+  if (villageMatchIndex) return villageMatchIndex
+  villageMatchIndex = CRIMEAN_VILLAGES.map((v) => {
+    const rawExact = [
       v.historicalRu,
       v.historicalCrh,
       toCrhScript(v.historicalCrh, 'cyrl'),
       v.nameRu,
       ...(v.aliases ?? []),
-    ].map(normalizeSearchText)
-    return candidates.some((c) => c === clean || (clean.length >= 4 && c.includes(clean)))
+    ].filter(Boolean)
+    const raw = [
+      ...rawExact,
+      v.nameRu.replace(/\s*\([^)]*\)\s*$/g, '').trim(),
+      v.historicalRu.replace(/\s*\([^)]*\)\s*$/g, '').trim(),
+      v.historicalCrh.replace(/\s*\([^)]*\)\s*$/g, '').trim(),
+      formatVillageDisplayName(v, 'ru'),
+      formatVillageDisplayName(v, 'crh-Latn'),
+      formatVillageDisplayName(v, 'crh-Cyrl'),
+    ].filter(Boolean)
+    return {
+      v,
+      rawLower: rawExact.map((c) => c.toLowerCase().replace(/ё/g, 'е').trim()),
+      normalized: Array.from(new Set(raw.map(normalizeSearchText).filter((c) => c.length >= 3))),
+    }
   })
+  return villageMatchIndex
+}
+
+export function matchVillageByText(text?: string | null): CrimeanVillage | undefined {
+  if (!text) return undefined
+  const trimmed = stripPlacePrefix(text)
+  if (!trimmed || trimmed.length < 3) return undefined
+
+  const rawLower = trimmed.toLowerCase().replace(/ё/g, 'е').trim()
+  const parts = splitVillageQueryParts(trimmed)
+  if (parts.length === 0) return undefined
+
+  const indexed = getVillageMatchIndex()
+
+  // Pass 0: exact match preserving hyphens (distinguishes Кой-Аран vs Кой-Асан)
+  const hyphenExact = indexed.find((item) => item.rawLower.includes(rawLower))
+  if (hyphenExact) return hyphenExact.v
+
+  // Pass 1: exact normalized match on full input or parenthetical parts
+  for (const part of parts) {
+    const exact = indexed.find((item) => item.normalized.includes(part))
+    if (exact) return exact.v
+  }
+
+  // Pass 2: best substring match (prefer shortest candidate containing the part, or word-boundary match)
+  const primaryQuery = parts[0]
+  if (primaryQuery.length >= 4) {
+    let best: { v: CrimeanVillage; score: number } | null = null
+    for (const item of indexed) {
+      for (const c of item.normalized) {
+        if (!c.includes(primaryQuery)) continue
+        const isBoundary = c.startsWith(primaryQuery + ' ') || c.endsWith(' ' + primaryQuery) || c.includes(' ' + primaryQuery + ' ')
+        const score = (isBoundary ? 0 : 100) + Math.abs(c.length - primaryQuery.length)
+        if (!best || score < best.score) {
+          best = { v: item.v, score }
+        }
+      }
+    }
+    if (best) return best.v
+  }
+  return undefined
 }
 
 export function getYandexMapsVillageUrl(village: CrimeanVillage): string {

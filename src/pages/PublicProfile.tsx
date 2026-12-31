@@ -10,6 +10,8 @@ import { ICON_MAP, BADGE_COLORS } from '../lib/constants';
 import { formatShortDate } from '../lib/dateLocales';
 import { formatVillageDisplayName, getVillageById } from '../data/villages';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export default function PublicProfile() {
   const { t, i18n } = useTranslation();
   const { id } = useParams<{ id: string }>();
@@ -33,13 +35,29 @@ export default function PublicProfile() {
   useSeoMeta(profileSeo);
 
   useEffect(() => {
-    if (!id) return;
+    let active = true;
+    setProfile(null);
+    if (!id || !UUID_RE.test(id)) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
     const fetchProfile = async () => {
-      const { data } = await supabase.from('profiles').select('id, name, avatar_url, role, village, village_id, trust_score, badges, created_at').eq('id', id).single();
-      if (data) setProfile(data as Profile);
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id, name, avatar_url, role, village, village_id, trust_score, badges, created_at')
+        .eq('id', id)
+        .maybeSingle();
+      if (!active) return;
+      if (!error && data) {
+        setProfile(data as Profile);
+      }
       setLoading(false);
     };
     fetchProfile();
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   if (loading) {

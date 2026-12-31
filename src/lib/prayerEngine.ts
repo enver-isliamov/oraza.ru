@@ -317,9 +317,30 @@ export function calculatePrayerTimes(dateStr: string, city: ResolvedCity): Compu
   const fajrPortion = Math.min(FAJR_ANGLE_DEG / 60, 0.5)
   const ishaPortion = Math.min(ISHA_ANGLE_DEG / 60, 0.5)
 
-  const fajrUT = solveByAltitude(-FAJR_ANGLE_DEG, true, 7.5) ?? sunriseUT - fajrPortion * nightHours
-  const ishaUT = solveByAltitude(-ISHA_ANGLE_DEG, false, 7.5) ?? maghribUT + ishaPortion * nightHours
-  const asrUT = solveAsr(ASR_SHADOW_FACTOR)
+  const rawFajr = solveByAltitude(-FAJR_ANGLE_DEG, true, 7.5)
+  const rawIsha = solveByAltitude(-ISHA_ANGLE_DEG, false, 7.5)
+  let fajrUT = rawFajr ?? sunriseUT - fajrPortion * nightHours
+  let ishaUT = rawIsha ?? maghribUT + ishaPortion * nightHours
+  let asrUT = solveAsr(ASR_SHADOW_FACTOR)
+
+  if (Math.abs(safeLat) >= 48 || rawSunrise === null || rawMaghrib === null) {
+    const safeMinNight = Math.max(0.5, nightHours)
+    const fallbackFajr = sunriseUT - fajrPortion * safeMinNight
+    const fallbackIsha = maghribUT + ishaPortion * safeMinNight
+    if (!Number.isFinite(fajrUT) || fajrUT >= sunriseUT - 0.35 || fajrUT < sunriseUT - 8) {
+      fajrUT = Math.min(sunriseUT - 0.35, fallbackFajr)
+    }
+    if (!Number.isFinite(ishaUT) || ishaUT <= maghribUT + 0.35 || ishaUT > maghribUT + 8) {
+      ishaUT = Math.max(maghribUT + 0.35, fallbackIsha)
+    }
+    if (!Number.isFinite(asrUT) || asrUT <= dhuhrUT + 0.25 || asrUT >= maghribUT - 0.1) {
+      asrUT = dhuhrUT + (maghribUT - dhuhrUT) * 0.55
+    }
+    if (fajrUT >= sunriseUT - 0.35) fajrUT = sunriseUT - 0.35
+    if (asrUT <= dhuhrUT + 0.25) asrUT = dhuhrUT + 0.25
+    if (asrUT >= maghribUT - 0.1) asrUT = maghribUT - 0.1
+    if (ishaUT <= maghribUT + 0.35) ishaUT = maghribUT + 0.35
+  }
 
   const baseUtcMs = Date.UTC(year, month - 1, day)
   const rawHours: Record<PrayerKey, number> = {
@@ -513,6 +534,11 @@ export function getHijriDate(date: Date, timeZone?: string): HijriDateInfo {
     formattedRu: `${parsed.day} ${monthNameRu} ${parsed.year} г. х.`,
     formattedCrh: `${parsed.day} ${monthNameCrh} ${parsed.year} h.`,
   }
+}
+
+export function getHijriDateForDateKey(dateStr: string): HijriDateInfo {
+  const { year, month, day } = parseDateKey(dateStr)
+  return getHijriDate(new Date(Date.UTC(year, month - 1, day, 12, 0, 0)), 'UTC')
 }
 
 export function getQiblaDirection(lat: number, lng: number): number {

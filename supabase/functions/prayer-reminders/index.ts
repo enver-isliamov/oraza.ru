@@ -44,7 +44,7 @@ const D2R = Math.PI / 180
 const R2D = 180 / Math.PI
 const MS_PER_MINUTE = 60_000
 const MS_PER_HOUR = 3_600_000
-const WINDOW_MINUTES = 5
+const WINDOW_MINUTES = 10
 
 type PrayerKey = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha'
 type EventKey = 'suhur' | 'iftar' | PrayerKey
@@ -367,18 +367,33 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const queryUrl =
-      `${supabaseUrl}/rest/v1/prayer_reminder_settings` +
-      `?select=user_id,city_id,suhur_enabled,iftar_enabled,prayers_enabled,lead_minutes,only_during_ramadan,language` +
-      `&or=(suhur_enabled.eq.true,iftar_enabled.eq.true,prayers_enabled.eq.true)`
+    const PAGE_SIZE = 500
+    const CONCURRENCY = 10
+    const rows: ReminderSetting[] = []
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const queryUrl =
+        `${supabaseUrl}/rest/v1/prayer_reminder_settings` +
+        `?select=user_id,city_id,suhur_enabled,iftar_enabled,prayers_enabled,lead_minutes,only_during_ramadan,language` +
+        `&or=(suhur_enabled.eq.true,iftar_enabled.eq.true,prayers_enabled.eq.true)` +
+        `&order=user_id.asc`
 
-    const res = await fetch(queryUrl, { headers: restHeaders })
-    if (!res.ok) {
-      console.error('Failed to load prayer_reminder_settings:', res.status)
-      return jsonResponse({ error: 'Settings lookup failed' }, 500)
+      const res = await fetch(queryUrl, {
+        headers: {
+          ...restHeaders,
+          Range: `${offset}-${offset + PAGE_SIZE - 1}`,
+        },
+      })
+      if (!res.ok) {
+        console.error('Failed to load prayer_reminder_settings:', res.status)
+        return jsonResponse({ error: 'Settings lookup failed' }, 500)
+      }
+
+      const page = (await res.json()) as ReminderSetting[]
+      if (!Array.isArray(page) || page.length === 0) break
+      rows.push(...page)
+      if (page.length < PAGE_SIZE) break
     }
 
-    const rows = (await res.json()) as ReminderSetting[]
     const cityCache = new Map<string, Record<string, string>>()
     const getTimes = (dateKey: string, city: (typeof CRIMEAN_CITIES)[number]) => {
       const ck = `${dateKey}:${city.id}`
@@ -393,13 +408,8 @@ Deno.serve(async (req) => {
     let sent = 0
     let skipped = 0
 
-    for (const row of rows) {
+    const processRow = async (row: ReminderSetting) => {
       checked++
-      if (row.only_during_ramadan && !isRamadanDate(todayKey)) {
-        skipped++
-        continue
-      }
-
       const city = CRIMEAN_CITIES.find((c) => c.id === row.city_id) ?? CRIMEAN_CITIES[0]
       const lead = [5, 10, 15, 30, 45].includes(row.lead_minutes) ? row.lead_minutes : 15
       const todayTimes = getTimes(todayKey, city)
@@ -408,6 +418,7 @@ Deno.serve(async (req) => {
       const candidates: Array<{ dateKey: string; eventKey: EventKey; timeStr: string; eventMin: number }> = []
 
       const pushCandidate = (dateKey: string, eventKey: EventKey, timeStr: string, offsetDays = 0) => {
+        if (row.only_during_ramadan && !isRamadanDate(dateKey)) return
         const eventMin = hhmmToMinutes(timeStr) + offsetDays * 1440
         candidates.push({ dateKey, eventKey, timeStr, eventMin })
       }
@@ -425,6 +436,11 @@ Deno.serve(async (req) => {
       if (tomorrowTimes && (row.suhur_enabled || row.prayers_enabled)) {
         const targetKey: EventKey = row.suhur_enabled ? 'suhur' : 'fajr'
         pushCandidate(tomorrowKey, targetKey, tomorrowTimes.fajr, 1)
+      }
+
+      if (candidates.length === 0) {
+        skipped++
+        return
       }
 
       for (const c of candidates) {
@@ -492,6 +508,10 @@ Deno.serve(async (req) => {
           await releaseReminderClaim(supabaseUrl, restHeaders, row.user_id, c.dateKey, c.eventKey)
         }
       }
+    }
+
+    for (let i = 0; i < rows.length; i += CONCURRENCY) {
+      await Promise.all(rows.slice(i, i + CONCURRENCY).map(processRow))
     }
 
     return jsonResponse({ ok: true, date: todayKey, checked, sent, skipped }, 200)

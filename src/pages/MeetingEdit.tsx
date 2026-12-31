@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, Save, Trash2, MapPin } from 'lucide-react'
+import { mutate } from 'swr'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useVillageCounts } from '../hooks/useVillageCounts'
@@ -94,29 +95,42 @@ export default function MeetingEdit() {
       toast.error(t('meetings.invalid_cloudtips_url'))
       return
     }
+    const parsedGoal = form.fund_goal.trim() === '' ? null : Number(form.fund_goal)
+    const parsedCurrent = form.fund_current.trim() === '' ? 0 : Number(form.fund_current)
+    if (
+      (parsedGoal !== null && (!Number.isFinite(parsedGoal) || parsedGoal < 0)) ||
+      !Number.isFinite(parsedCurrent) ||
+      parsedCurrent < 0
+    ) {
+      toast.error(t('meetings.save_error'))
+      return
+    }
     setSaving(true)
-    const { error } = await supabase.from('meetings').update({
+    const { data: updatedRows, error } = await supabase.from('meetings').update({
       village: form.village,
       village_crh: form.village_crh || form.village,
       village_id: form.village_id,
       organizer: form.organizer || t('meetings.organizer_default'),
-      organizer_phone: form.organizer_phone || null,
-      organizer_email: form.organizer_email || null,
-      location: form.location || null,
+      organizer_phone: form.organizer_phone.trim() || null,
+      organizer_email: form.organizer_email.trim() || null,
+      location: form.location.trim() || null,
       meeting_date: form.meeting_date,
       meeting_time: form.meeting_time || null,
-      description: form.description || null,
-      fund_purpose: form.fund_purpose || null,
-      fund_goal: form.fund_goal ? +form.fund_goal : null,
-      fund_current: form.fund_current ? +form.fund_current : 0,
-      fund_cloudtips_url: normalizePaymentUrl(form.fund_cloudtips_url),
-      fund_instructions: form.fund_instructions || null,
+      description: form.description.trim() || null,
+      fund_purpose: form.fund_purpose.trim() || null,
+      fund_goal: parsedGoal,
+      fund_current: parsedCurrent,
+      fund_cloudtips_url: normalizePaymentUrl(form.fund_cloudtips_url) || null,
+      fund_instructions: form.fund_instructions.trim() || null,
       status: form.status,
-    }).eq('id', id)
+    }).eq('id', id).select('id')
     setSaving(false)
-    if (!error) {
+    if (!error && updatedRows && updatedRows.length > 0) {
+      await Promise.all([mutate('meetings'), mutate(`meeting_${id}`)])
       toast.success(t('meetings.saved'))
       setTimeout(() => navigate(`/meetings/${id}`), 800)
+    } else if (!error) {
+      toast.error(t('meetings.no_permission'))
     } else {
       toast.error(t('meetings.save_error'))
     }
@@ -130,6 +144,7 @@ export default function MeetingEdit() {
       toast.error(t('meetings.delete_error'))
       return
     }
+    await Promise.all([mutate('meetings'), mutate(`meeting_${id}`, undefined, false)])
     navigate('/village-meetings')
   }
 

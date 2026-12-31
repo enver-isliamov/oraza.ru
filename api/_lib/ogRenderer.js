@@ -324,15 +324,25 @@ function createCanvas() {
 
   function drawPill(x, y, label, bgRgb, bgAlpha, fgRgb, borderRgb = null) {
     const fontName = 'reg26'
-    const textW = measureText(label, fontName)
     const padX = 20
+    const maxPillW = WIDTH - 64 - x
+    if (maxPillW < padX * 2 + 24) return 0
+    let text = normalizeText(label)
+    const maxTextW = maxPillW - padX * 2
+    if (measureText(text, fontName) > maxTextW) {
+      while (text.length > 1 && measureText(`${text}…`, fontName) > maxTextW) {
+        text = text.slice(0, -1).trimEnd()
+      }
+      text = `${text}…`
+    }
+    const textW = measureText(text, fontName)
     const h = 44
     const w = Math.ceil(textW + padX * 2)
     fillRoundRect(x, y, w, h, h / 2, bgRgb, bgAlpha)
     if (borderRgb) {
       strokeRoundRect(x, y, w, h, h / 2, 1.5, borderRgb, 0.55)
     }
-    drawText(label, x + padX, y + 31, fontName, fgRgb, 1)
+    drawText(text, x + padX, y + 31, fontName, fgRgb, 1)
     return w
   }
 

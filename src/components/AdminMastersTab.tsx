@@ -56,48 +56,60 @@ export default function AdminMastersTab() {
     }>
   ) => {
     setBusyId(m.id)
-    const { error } = await moderateMaster({
-      id: m.id,
-      status: patch.status ?? m.status,
-      is_verified: patch.is_verified ?? m.is_verified,
-      halal_verified: patch.halal_verified ?? m.halal_verified,
-      is_featured: patch.is_featured ?? m.is_featured,
-      note: notes[m.id] ?? m.verification_note ?? '',
-    })
-    setBusyId(null)
-    if (error) toast.error(error.message)
-    else toast.success(t('common.saved'))
+    try {
+      const { error } = await moderateMaster({
+        id: m.id,
+        status: patch.status ?? m.status,
+        is_verified: patch.is_verified ?? m.is_verified,
+        halal_verified: patch.halal_verified ?? m.halal_verified,
+        is_featured: patch.is_featured ?? m.is_featured,
+        note: notes[m.id] ?? m.verification_note ?? '',
+      })
+      if (error) toast.error(error.message)
+      else toast.success(t('common.saved'))
+    } finally {
+      setBusyId(null)
+    }
   }
 
   const handleDelete = async (m: CommunityMasterRow) => {
     if (!window.confirm(t('masters.admin_delete_confirm', { title: m.title }))) return
     setBusyId(m.id)
-    const { error } = await deleteMaster(m.id, m.author_id)
-    setBusyId(null)
-    if (error) toast.error(error.message)
-    else toast.success(t('common.deleted'))
+    try {
+      const { error } = await deleteMaster(m.id, m.author_id)
+      if (error) toast.error(error.message)
+      else toast.success(t('common.deleted'))
+    } finally {
+      setBusyId(null)
+    }
   }
 
   const runReviewModeration = async (r: MasterReviewRow, status: 'pending' | 'approved' | 'rejected') => {
     setBusyId(r.id)
-    const { error } = await moderateMasterReview({
-      id: r.id,
-      masterId: r.master_id,
-      status,
-      note: reviewNotes[r.id] ?? r.moderator_note ?? '',
-    })
-    setBusyId(null)
-    if (error) toast.error(error.message)
-    else toast.success(t('common.saved'))
+    try {
+      const { error } = await moderateMasterReview({
+        id: r.id,
+        masterId: r.master_id,
+        status,
+        note: reviewNotes[r.id] ?? r.moderator_note ?? '',
+      })
+      if (error) toast.error(error.message)
+      else toast.success(t('common.saved'))
+    } finally {
+      setBusyId(null)
+    }
   }
 
   const handleDeleteReview = async (r: MasterReviewRow) => {
     if (!window.confirm(t('masters.admin_review_delete_confirm'))) return
     setBusyId(r.id)
-    const { error } = await deleteMasterReview(r.id, r.master_id)
-    setBusyId(null)
-    if (error) toast.error(error.message)
-    else toast.success(t('common.deleted'))
+    try {
+      const { error } = await deleteMasterReview(r.id, r.master_id)
+      if (error) toast.error(error.message)
+      else toast.success(t('common.deleted'))
+    } finally {
+      setBusyId(null)
+    }
   }
 
   const counts = {
@@ -127,7 +139,7 @@ export default function AdminMastersTab() {
           <Store className="w-3.5 h-3.5" />
           {t('masters.admin_subtab_listings')}
           {counts.pending > 0 && (
-            <span className="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">
+            <span className="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
               {counts.pending}
             </span>
           )}
@@ -142,7 +154,7 @@ export default function AdminMastersTab() {
           <MessageSquare className="w-3.5 h-3.5" />
           {t('masters.admin_subtab_reviews')}
           {reviewCounts.pending > 0 && (
-            <span className="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">
+            <span className="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
               {reviewCounts.pending}
             </span>
           )}
@@ -352,7 +364,7 @@ export default function AdminMastersTab() {
                           {r.master?.title || r.master_id}
                         </h3>
                         <p className="text-xs text-gray-500 flex flex-wrap items-center gap-x-2 mt-0.5">
-                          <span>{r.author?.name || 'Участник'}</span>
+                          <span>{r.author?.name || t('masters.reviewer_fallback')}</span>
                           <span>· {formatShortDate(r.created_at, i18n.language)}</span>
                           <span className="inline-flex items-center gap-0.5 text-amber-700 font-semibold">
                             · <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
