@@ -115,11 +115,12 @@ describe('Crimean villages dataset integrity', () => {
     assert.equal(geom.CRIMEA_PENINSULA_RINGS.length, 1, 'Expected 1 peninsula ring')
     assert.ok(geom.CRIMEA_PENINSULA_RINGS[0].length >= 100, 'Expected detailed peninsula ring')
     for (const d of villages.CRIMEA_DISTRICTS) {
-      const rings = geom.CRIMEA_DISTRICT_POLYGONS[d.id]
-      assert.ok(Array.isArray(rings) && rings.length > 0, `Missing polygon for district ${d.id}`)
-      for (const ring of rings) {
-        assert.ok(ring.length >= 4, `Degenerate ring for ${d.id}`)
+      const poly = geom.CRIMEA_DISTRICT_POLYGONS[d.id]
+      assert.ok(poly && Array.isArray(poly.rings) && poly.rings.length > 0, `Missing polygon for district ${d.id}`)
+      for (const ring of poly.rings) {
+        assert.ok(Array.isArray(ring) && ring.length >= 4, `Degenerate ring for ${d.id}`)
       }
+      assert.ok(poly.bbox.minLat < poly.bbox.maxLat && poly.bbox.minLng < poly.bbox.maxLng, `Invalid bbox for ${d.id}`)
     }
   })
 })

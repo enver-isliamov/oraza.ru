@@ -182,10 +182,7 @@ try {
     assert.equal(mHtml.includes('+79781112233'), false)
     assert.equal(mHtml.includes('@secret_master'), false)
     assert.match(mHtml, /LocalBusiness/)
-  } catch (err) {
-  emitCiError(currentStep, err instanceof Error ? err.stack || err.message : String(err))
-  throw err
-} finally {
+  } finally {
     globalThis.fetch = origFetch
     if (origUrl === undefined) delete process.env.VITE_SUPABASE_URL
     else process.env.VITE_SUPABASE_URL = origUrl
@@ -292,6 +289,9 @@ try {
   runStepCommand('npm test')
 
   console.log(`ALL_VERIFY_CHECKS_PASSED (${locs.length} SEO pages)`)
+} catch (err) {
+  emitCiError(currentStep, err instanceof Error ? err.stack || err.message : String(err))
+  throw err
 } finally {
   fs.rmSync(TMP_DIR, { recursive: true, force: true })
 }
