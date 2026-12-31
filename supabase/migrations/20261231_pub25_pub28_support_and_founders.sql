@@ -23,8 +23,7 @@ CREATE TABLE IF NOT EXISTS public.support_donations (
 CREATE INDEX IF NOT EXISTS idx_support_donations_user_status
   ON public.support_donations (user_id, status, donated_at DESC);
 
-REVOKE ALL ON public.support_donations FROM PUBLIC, anon;
-REVOKE INSERT, UPDATE, DELETE ON public.support_donations FROM authenticated;
+REVOKE ALL ON public.support_donations FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.support_donations TO authenticated;
 
 ALTER TABLE public.support_donations ENABLE ROW LEVEL SECURITY;
@@ -257,7 +256,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.set_own_patron_badge_visibility(boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.set_own_patron_badge_visibility(boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.set_own_patron_badge_visibility(boolean) TO authenticated;
 
 -- Own support stats RPC (authenticated user sees only own stats & donor code)
@@ -307,7 +306,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.get_own_support_stats() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.get_own_support_stats() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_own_support_stats() TO authenticated;
 
 -- Admin lookup by ORAZA-XXXXXX donor code (or full UUID)
@@ -394,7 +393,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.find_user_by_donor_code(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.find_user_by_donor_code(text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.find_user_by_donor_code(text) TO authenticated;
 
 -- Admin RPC: record a verified bank/provider donation transaction
@@ -489,7 +488,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.record_support_donation(uuid, text, integer, text, timestamptz, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.record_support_donation(uuid, text, integer, text, timestamptz, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.record_support_donation(uuid, text, integer, text, timestamptz, text) TO authenticated;
 
 -- Admin RPC: toggle donation status between confirmed and refunded
@@ -543,7 +542,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.set_support_donation_status(uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.set_support_donation_status(uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.set_support_donation_status(uuid, text) TO authenticated;
 
 -- ============================================================
@@ -733,7 +732,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.moderate_community_master(uuid, text, boolean, boolean, boolean, text, boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.moderate_community_master(uuid, text, boolean, boolean, boolean, text, boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.moderate_community_master(uuid, text, boolean, boolean, boolean, text, boolean) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
