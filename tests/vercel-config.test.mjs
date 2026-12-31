@@ -55,6 +55,24 @@ describe('vercel.json routing and security config', () => {
     assert.match(connectSrc, /https:\/\/\*\.supabase\.co/)
     assert.match(connectSrc, /wss:\/\/\*\.supabase\.co/)
   })
+
+  it('allows Yandex geo-redirect domains and CloudTips in CSP frame-src', () => {
+    const globalHeaders = (vercel.headers || []).find((h) => h.source === '/(.*)')
+    assert.ok(globalHeaders, 'Missing global headers block')
+    const csp = (globalHeaders.headers || []).find((h) => h.key.toLowerCase() === 'content-security-policy')
+    assert.ok(csp, 'Missing CSP header')
+    const frameSrc = csp.value.split(';').map((s) => s.trim()).find((s) => s.startsWith('frame-src '))
+    assert.ok(frameSrc, 'Missing frame-src directive')
+    for (const origin of [
+      'https://yandex.ru',
+      'https://*.yandex.ru',
+      'https://yandex.com',
+      'https://*.yandex.com',
+      'https://pay.cloudtips.ru',
+    ]) {
+      assert.ok(frameSrc.includes(origin), `Missing ${origin} in frame-src: ${frameSrc}`)
+    }
+  })
 })
 
 describe('PNG postcard download links', () => {
@@ -76,4 +94,32 @@ describe('PNG postcard download links', () => {
       }
     })
   }
+})
+
+describe('Koydeshler maps rendering safeguards', () => {
+  it('sets explicit SVG dimensions and avoids CSS drop-shadow filter on the coastline path', () => {
+    const content = fs.readFileSync(path.join(REPO, 'src/components/CrimeaVillagesMap.tsx'), 'utf8')
+    const svgMatch = content.match(/<svg\b[\s\S]*?>/)
+    assert.ok(svgMatch, 'Missing <svg> element in CrimeaVillagesMap.tsx')
+    assert.ok(svgMatch[0].includes('width={CRIMEA_SVG_WIDTH}'), 'Missing width={CRIMEA_SVG_WIDTH}')
+    assert.ok(svgMatch[0].includes('height={CRIMEA_SVG_HEIGHT}'), 'Missing height={CRIMEA_SVG_HEIGHT}')
+    assert.ok(svgMatch[0].includes('preserveAspectRatio="xMidYMid meet"'), 'Missing preserveAspectRatio')
+    assert.ok(svgMatch[0].includes('aspectRatio'), 'Missing aspectRatio style')
+    const coastlinePathMatch = content.match(/<path\b[^>]*d=\{coastlinePath\}[^>]*\/>/)
+    assert.ok(coastlinePathMatch, 'Missing coastline <path> element')
+    assert.equal(
+      coastlinePathMatch[0].includes('drop-shadow-sm'),
+      false,
+      'Coastline <path> must not apply CSS drop-shadow-sm filter (WebKit GPU clipping risk)'
+    )
+  })
+
+  it('pins village coordinates and sets accessible attributes on MeetingDetail Yandex map iframe', () => {
+    const content = fs.readFileSync(path.join(REPO, 'src/pages/MeetingDetail.tsx'), 'utf8')
+    assert.ok(content.includes('yandex.ru/map-widget/v1/?ll='), 'Missing coordinate-pinned map-widget URL')
+    assert.ok(content.includes('referrerPolicy="no-referrer-when-downgrade"'), 'Missing referrerPolicy on iframe')
+    const iframeMatch = content.match(/<iframe\b[\s\S]*?\/>/)
+    assert.ok(iframeMatch, 'Missing <iframe> element in MeetingDetail.tsx')
+    assert.ok(iframeMatch[0].includes('title='), 'Missing title attribute on <iframe>')
+  })
 })
