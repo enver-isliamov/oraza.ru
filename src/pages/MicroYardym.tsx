@@ -137,7 +137,7 @@ function MicroYardym() {
     setEditingWasVerified(false);
     setNewReq({ type: 'other', urgency: 'normal', title: '', location: '', village_id: null, description: '', contact_phone: '', cloudtips_url: '' });
     
-    if (featureToggles.preModeration) {
+    if (targetStatus === 'pending') {
       toast.success(editingId ? t('yardym.moderation_edit_success') : t('yardym.moderation_success'));
     } else {
       setShowSuccessModal(true);
@@ -149,12 +149,19 @@ function MicroYardym() {
     if (!error) {
       reachGoal('yardym_responded');
       setAlreadyResponded(prev => new Set([...prev, requestId]));
+    } else {
+      toast.error(error.message || t('common.error'));
     }
     setShowResponseModal(null);
   };
 
   const handleClose = async (requestId: string) => {
-    await closeRequest(requestId);
+    const { error } = await closeRequest(requestId);
+    if (error) {
+      toast.error(error.message || t('common.error'));
+    } else {
+      toast.success(t('common.success'));
+    }
     setShowCloseModal(null);
   };
 
@@ -237,7 +244,7 @@ function MicroYardym() {
             <p className="text-xs text-gray-400">{t('yardym.responses_count', { count: request.responses_count ?? 0 })}</p>
             <div className="flex items-center gap-2">
               <button 
-                onClick={() => setShowReportModal({ type: 'help_request', id: request.id })}
+                onClick={() => user ? setShowReportModal({ type: 'help_request', id: request.id }) : navigate('/login')}
                 className="flex items-center gap-1 text-xs text-gray-400 hover:text-rose-500 transition-colors">
                 <Flag className="w-3 h-3" />
               </button>
@@ -294,14 +301,14 @@ function MicroYardym() {
               {hasResponded ? t('yardym.responded') : isUrgent ? t('yardym.i_can_help') : t('yardym.respond')}
             </button>
           ) : (
-            <button onClick={() => {}} disabled className="w-full bg-gray-100 text-gray-400 font-semibold py-3 rounded-lg text-sm">
+            <button onClick={() => navigate('/login')} className="w-full bg-gray-100 hover:bg-gray-200 text-gray-600 font-semibold py-3 rounded-lg text-sm transition-colors">
               {t('yardym.login_to_respond')}
             </button>
           )}
           {isUrgent && (
             <div className="flex gap-2">
               <button 
-                onClick={() => setShowReportModal({ type: 'help_request', id: request.id })}
+                onClick={() => user ? setShowReportModal({ type: 'help_request', id: request.id }) : navigate('/login')}
                 className="flex items-center justify-center w-12 bg-gray-50 text-gray-400 rounded-lg hover:bg-rose-50 hover:text-rose-500 transition-colors">
                 <Flag className="w-4 h-4" />
               </button>
@@ -334,8 +341,8 @@ function MicroYardym() {
                 className="w-full pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
-            <button onClick={() => user ? setShowAddModal(true) : undefined}
-              className={`flex items-center justify-center gap-1 px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${user ? 'bg-emerald-500 text-white hover:bg-emerald-600' : 'bg-gray-200 text-gray-500'}`}>
+            <button onClick={() => user ? setShowAddModal(true) : navigate('/login')}
+              className={`flex items-center justify-center gap-1 px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${user ? 'bg-emerald-500 text-white hover:bg-emerald-600' : 'bg-gray-200 text-gray-600 hover:bg-gray-300'}`}>
               <Plus className="w-4 h-4" />{t('yardym.add')}
             </button>
           </div>
@@ -498,7 +505,11 @@ function MicroYardym() {
                       else val = `+${x[1] || '7'} (${x[2]}${x[3] ? `) ${x[3]}` : ''}${x[4] ? `-${x[4]}` : ''}${x[5] ? `-${x[5]}` : ''}`;
                       if (val.length > 18) val = val.substring(0, 18);
                     }
-                    setNewReq(r => ({ ...r, [f]: val }));
+                    setNewReq(r => ({
+                      ...r,
+                      [f]: val,
+                      ...(f === 'location' ? { village_id: null } : {}),
+                    }));
                   }}
                 />
                 {f === 'cloudtips_url' &&

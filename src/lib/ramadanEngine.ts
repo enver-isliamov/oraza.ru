@@ -1,8 +1,7 @@
 import {
   ComputedPrayerTimes,
   addDaysToDateKey,
-  dateKeyToMiddayDate,
-  getHijriDate,
+  getHijriDateForDateKey,
 } from './prayerEngine'
 
 export interface RamadanSeason {
@@ -66,8 +65,7 @@ export function getRamadanDayDate(season: RamadanSeason, dayNumber: number): str
 }
 
 function estimateFutureRamadanSeason(todayDateStr: string): RamadanSeason {
-  const todayMidday = dateKeyToMiddayDate(todayDateStr)
-  const hijri = getHijriDate(todayMidday)
+  const hijri = getHijriDateForDateKey(todayDateStr)
 
   let targetHijriYear = hijri.year
   let approxDaysUntil = 0

@@ -349,7 +349,10 @@ export default function FundPhotoReportsSection({
         open={Boolean(lightboxReport)}
         onOpenChange={(open) => !open && setLightboxReport(null)}
       >
-        <DialogContent className="sm:max-w-lg p-3">
+        <DialogContent className="sm:max-w-lg p-3 [&>button:last-child]:bg-black/50 [&>button:last-child]:text-white [&>button:last-child]:opacity-100 [&>button:last-child]:rounded-full [&>button:last-child]:p-1 [&>button:last-child]:hover:bg-black/75">
+          <DialogTitle className="sr-only">
+            {lightboxReport?.caption || t('reports.photo_alt')}
+          </DialogTitle>
           {lightboxReport && (
             <div className="space-y-3">
               <div className="rounded-xl overflow-hidden bg-gray-950 flex items-center justify-center max-h-[65vh]">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { SetStateAction, useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, PrayerReminderSettingsRow } from '../lib/supabase'
 import { normalizeAppLanguage } from '../lib/crhTranslit'
 
@@ -26,15 +26,30 @@ export function usePrayerReminders(
   defaultCityId = 'simferopol',
   currentLanguage = 'ru'
 ) {
-  const [settings, setSettings] = useState<PrayerReminderSettingsRow | null>(null)
+  const [settings, setSettingsState] = useState<PrayerReminderSettingsRow | null>(null)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [tableUnavailable, setTableUnavailable] = useState(false)
 
+  const currentLanguageRef = useRef(currentLanguage)
+  currentLanguageRef.current = currentLanguage
+  const dirtyRef = useRef(false)
+  const loadedUserRef = useRef<string | null>(null)
+
+  const setSettings = useCallback((action: SetStateAction<PrayerReminderSettingsRow | null>) => {
+    dirtyRef.current = true
+    setSettingsState(action)
+  }, [])
+
   useEffect(() => {
     if (!userId) {
-      setSettings(null)
+      loadedUserRef.current = null
+      dirtyRef.current = false
+      setSettingsState(null)
       setTableUnavailable(false)
+      return
+    }
+    if (loadedUserRef.current === userId && dirtyRef.current) {
       return
     }
     let cancelled = false
@@ -47,20 +62,22 @@ export function usePrayerReminders(
           .eq('user_id', userId)
           .maybeSingle()
         if (cancelled) return
+        if (loadedUserRef.current === userId && dirtyRef.current) return
+        loadedUserRef.current = userId
         if (error) {
           if (error.code === '42P01' || /does not exist|schema cache/i.test(error.message || '')) {
             setTableUnavailable(true)
           }
-          setSettings(getDefaultReminderSettings(userId, defaultCityId, currentLanguage))
+          setSettingsState(getDefaultReminderSettings(userId, defaultCityId, currentLanguageRef.current))
         } else if (data) {
           setTableUnavailable(false)
-          setSettings({
+          setSettingsState({
             ...(data as PrayerReminderSettingsRow),
             language: normalizeAppLanguage(data.language),
           })
         } else {
           setTableUnavailable(false)
-          setSettings(getDefaultReminderSettings(userId, defaultCityId, currentLanguage))
+          setSettingsState(getDefaultReminderSettings(userId, defaultCityId, currentLanguageRef.current))
         }
       } finally {
         if (!cancelled) setLoading(false)
@@ -70,7 +87,7 @@ export function usePrayerReminders(
     return () => {
       cancelled = true
     }
-  }, [userId, defaultCityId, currentLanguage])
+  }, [userId, defaultCityId])
 
   const saveSettings = useCallback(
     async (next: PrayerReminderSettingsRow): Promise<{ ok: boolean; error?: string }> => {
@@ -98,8 +115,9 @@ export function usePrayerReminders(
           }
           return { ok: false, error: error.message }
         }
+        dirtyRef.current = false
         setTableUnavailable(false)
-        setSettings(payload)
+        setSettingsState(payload)
         return { ok: true }
       } finally {
         setSaving(false)

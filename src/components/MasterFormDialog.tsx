@@ -32,6 +32,7 @@ const EMPTY_FORM = {
   title: '',
   category: 'catering' as MasterCategory,
   city: '',
+  village_id: null as string | null,
   description: '',
   price_hint: '',
   contact_phone: '',
@@ -60,6 +61,7 @@ export default function MasterFormDialog({
         title: editingMaster.title || '',
         category: editingMaster.category || 'catering',
         city: editingMaster.city || '',
+        village_id: editingMaster.village_id ?? null,
         description: editingMaster.description || '',
         price_hint: editingMaster.price_hint || '',
         contact_phone: editingMaster.contact_phone || '',
@@ -211,7 +213,7 @@ export default function MasterFormDialog({
                 value={form.contact_phone}
                 onChange={(e) => setForm({ ...form, contact_phone: e.target.value })}
                 placeholder="+7 (978) 000-00-00"
-                className="mt-1"
+                className="mt-1 ym-disable-keys"
               />
             </div>
           </div>

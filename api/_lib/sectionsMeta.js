@@ -46,8 +46,8 @@ export const SECTION_OG_META = {
   'village-meetings': {
     badge: 'КОЙДЕШЛЕР 2.0',
     title: 'Встречи сёл и карта Крыма',
-    subtitle: '156 сёл с историческими и современными названиями, анонимные счётчики земляков и фотоотчёты',
-    chips: ['156 сёл Крыма', 'SVG-карта', 'Проверенные сборы', 'Фотоотчёты'],
+    subtitle: '333 села с историческими и современными названиями, анонимные счётчики земляков и фотоотчёты',
+    chips: ['333 села Крыма', 'Карта районов', 'Проверенные сборы', 'Фотоотчёты'],
   },
   support: {
     badge: 'КЛУБ ПОПЕЧИТЕЛЕЙ ORAZA',
@@ -66,6 +66,93 @@ export const SECTION_OG_META = {
     title: 'Условия использования',
     subtitle: 'Правила работы сообщества, публикаций и взаимной поддержки на платформе oraza.ru',
     chips: ['Правила', 'Безопасность', 'Сообщество'],
+  },
+}
+
+export const STATIC_RITUALS_META = {
+  nikah: {
+    id: 'nikah',
+    title: 'Никях',
+    titleCrh: 'Nikâh',
+    subtitle: 'Мусульманское бракосочетание',
+    subtitleCrh: 'Evlenüv merasimi',
+  },
+  djenaze: {
+    id: 'djenaze',
+    title: 'Дженазе',
+    titleCrh: 'Cenaze',
+    subtitle: 'Обряд погребения',
+    subtitleCrh: 'Defin merasimi',
+  },
+  sunnat: {
+    id: 'sunnat',
+    title: 'Суннат той',
+    titleCrh: 'Sünnet toy',
+    subtitle: 'Традиционное обрезание',
+    subtitleCrh: 'Sünnet merasimi',
+  },
+  'beshik-toy': {
+    id: 'beshik-toy',
+    title: 'Бешик той',
+    titleCrh: 'Beşik toy',
+    subtitle: 'Наречение имени и праздник колыбели',
+    subtitleCrh: 'Ad qoyuv ve beşik merasimi',
+  },
+  aqiqah: {
+    id: 'aqiqah',
+    title: 'Акика',
+    titleCrh: 'Aqîqa',
+    subtitle: 'Благодарственное жертвоприношение за ребёнка',
+    subtitleCrh: 'Bala içün şükür qurbanı',
+  },
+  'memorial-dua': {
+    id: 'memorial-dua',
+    title: 'Дуа по усопшим (Къыркъ, Йыл)',
+    titleCrh: 'Qırq ve Yıl duası',
+    subtitle: '7, 40 дней и годовщина памяти',
+    subtitleCrh: '7, 40 kün ve yıl hatıra duası',
+  },
+  kurban: {
+    id: 'kurban',
+    title: 'Курбан-байрам',
+    titleCrh: 'Qurban Bayramı',
+    subtitle: 'Праздник жертвоприношения',
+    subtitleCrh: 'Qurban kesüv ve bayram',
+  },
+  'oraza-iftar': {
+    id: 'oraza-iftar',
+    title: 'Ифтар и Ораза-байрам',
+    titleCrh: 'İftar ve Oraza Bayramı',
+    subtitle: 'Вечернее разговение и завершение поста',
+    subtitleCrh: 'Ağız açuv ve bayram azırlığı',
+  },
+  mevlid: {
+    id: 'mevlid',
+    title: 'Мевлид',
+    titleCrh: 'Mevlid',
+    subtitle: 'Вечер памяти и благословений Пророку ﷺ',
+    subtitleCrh: 'Peyğamberimizni ﷺ añuv aqşamı',
+  },
+  'ev-duasy': {
+    id: 'ev-duasy',
+    title: 'Эв дуасы (Новоселье)',
+    titleCrh: 'Ev duası',
+    subtitle: 'Освящение нового дома молитвой',
+    subtitleCrh: 'Yañı evge hayır dua',
+  },
+  khydyrlez: {
+    id: 'khydyrlez',
+    title: 'Хыдырлез',
+    titleCrh: 'Hıdırlez',
+    subtitle: 'Весенний праздник обновления и урожая',
+    subtitleCrh: 'Baar ve bereket bayramı',
+  },
+  derviza: {
+    id: 'derviza',
+    title: 'Дервиза',
+    titleCrh: 'Derviza',
+    subtitle: 'Осенний праздник урожая и единства',
+    subtitleCrh: 'Küz ve bereket bayramı',
   },
 }
 

@@ -15,6 +15,8 @@ import {
   Filter,
 } from 'lucide-react'
 import {
+  CRIMEA_DISTRICT_DRAW_ORDER,
+  CRIMEA_DISTRICT_POLYGONS,
   CRIMEA_SVG_HEIGHT,
   CRIMEA_SVG_WIDTH,
   CRIMEAN_VILLAGES,
@@ -24,8 +26,11 @@ import {
   formatDistrictName,
   formatVillageDisplayName,
   formatVillagePrimaryName,
+  formatVillageSubtitle,
   getCrimeaCoastlinePath,
+  getDistrictBounds,
   getDistrictById,
+  getDistrictSvgPath,
   getYandexMapsVillageUrl,
   projectCrimeaCoords,
 } from '../data/villages'
@@ -56,6 +61,8 @@ interface ClusterNode {
 
 const MIN_ZOOM = 1
 const MAX_ZOOM = 4.5
+// At ~45.3°N: 1° lng ≈ 78.3 km; 4.4° span maps to (620 - 48) = 572 SVG units (~0.602 km/unit)
+const KM_PER_SVG_UNIT = (4.4 * 78.3) / (CRIMEA_SVG_WIDTH - 48)
 const DEFAULT_VIEWPORT: Viewport = {
   zoom: 1,
   cx: CRIMEA_SVG_WIDTH / 2,
@@ -85,6 +92,7 @@ interface CrimeaVillagesMapProps {
   meetingCounts: Record<string, number>
   canSetHomeVillage?: boolean
   onSelectVillage: (village: CrimeanVillage) => void
+  onSelectDistrict?: (districtId: CrimeaDistrictId | 'all') => void
   onFilterMeetings: (village: CrimeanVillage) => void
   onCreateMeeting: (village: CrimeanVillage) => void
   onSetHomeVillage?: (village: CrimeanVillage) => void
@@ -98,12 +106,15 @@ export default function CrimeaVillagesMap({
   meetingCounts,
   canSetHomeVillage = false,
   onSelectVillage,
+  onSelectDistrict,
   onFilterMeetings,
   onCreateMeeting,
   onSetHomeVillage,
 }: CrimeaVillagesMapProps) {
   const { t, i18n } = useTranslation()
   const svgRef = useRef<SVGSVGElement | null>(null)
+  const activePointersRef = useRef<Set<number>>(new Set())
+  const didDragRef = useRef(false)
   const dragRef = useRef<{
     pointerId: number
     startX: number
@@ -116,9 +127,35 @@ export default function CrimeaVillagesMap({
   const [viewport, setViewport] = useState<Viewport>(DEFAULT_VIEWPORT)
   const [mapFilter, setMapFilter] = useState<MapFilterMode>('all')
   const [hoveredVillageId, setHoveredVillageId] = useState<string | null>(null)
+  const [hoveredDistrictId, setHoveredDistrictId] = useState<CrimeaDistrictId | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+  const [svgWidthPx, setSvgWidthPx] = useState<number>(CRIMEA_SVG_WIDTH)
+
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const updateWidth = () => {
+      const rect = svg.getBoundingClientRect()
+      if (rect.width > 0) setSvgWidthPx(rect.width)
+    }
+    updateWidth()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => updateWidth())
+    ro.observe(svg)
+    return () => ro.disconnect()
+  }, [])
 
   const coastlinePath = useMemo(() => getCrimeaCoastlinePath(), [])
+  const districtPaths = useMemo(
+    () =>
+      CRIMEA_DISTRICT_DRAW_ORDER.map((id) => ({
+        id,
+        d: getDistrictSvgPath(id),
+        poly: CRIMEA_DISTRICT_POLYGONS[id],
+        district: getDistrictById(id),
+      })),
+    []
+  )
 
   const projectedVillages = useMemo<ProjectedVillage[]>(
     () =>
@@ -151,10 +188,18 @@ export default function CrimeaVillagesMap({
     [projectedVillages, villageCounts]
   )
 
-  // Auto-zoom to district bounds when district filter changes
+  // Auto-zoom to real district polygon bounds when district filter changes
   useEffect(() => {
     if (selectedDistrict === 'all') {
       setViewport(DEFAULT_VIEWPORT)
+      return
+    }
+    const bounds = getDistrictBounds(selectedDistrict)
+    if (bounds) {
+      const spanX = Math.max(76, (bounds.maxX - bounds.minX) * 1.32 + 28)
+      const spanY = Math.max(54, (bounds.maxY - bounds.minY) * 1.32 + 22)
+      const zoom = Math.min(3.8, Math.max(1.35, Math.min(CRIMEA_SVG_WIDTH / spanX, CRIMEA_SVG_HEIGHT / spanY)))
+      setViewport(clampViewport({ zoom, cx: (bounds.minX + bounds.maxX) / 2, cy: (bounds.minY + bounds.maxY) / 2 }))
       return
     }
     const items = projectedVillages.filter((p) => p.village.districtId === selectedDistrict)
@@ -329,7 +374,8 @@ export default function CrimeaVillagesMap({
       : null),
     [hoveredVillageId, selectedVillageId, projectedVillages]
   )
-  const selectedDistrictObj = selectedVillage ? getDistrictById(selectedVillage.districtId) : null
+  const activeDistrictObj = selectedDistrict !== 'all' ? getDistrictById(selectedDistrict) ?? null : null
+  const activeDistrictPoly = selectedDistrict !== 'all' ? CRIMEA_DISTRICT_POLYGONS[selectedDistrict] ?? null : null
   const isHomeSelected = Boolean(selectedVillage && homeVillageId && selectedVillage.id === homeVillageId)
 
   const handleZoom = (delta: number) => {
@@ -347,7 +393,8 @@ export default function CrimeaVillagesMap({
     const svg = svgRef.current
     if (!svg) return
     const onNativeWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey && zoomRef.current <= 1.01 && e.deltaY > 0) return
+      // Do not hijack normal page scrolling when fully zoomed out unless Ctrl/Meta is held
+      if (!e.ctrlKey && !e.metaKey && zoomRef.current <= 1.01) return
       e.preventDefault()
       const factor = e.deltaY < 0 ? 1.25 : 0.8
       setViewport((prev) => clampViewport({ ...prev, zoom: prev.zoom * factor }))
@@ -357,6 +404,13 @@ export default function CrimeaVillagesMap({
   }, [])
 
   const handlePointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
+    activePointersRef.current.add(e.pointerId)
+    if (activePointersRef.current.size > 1) {
+      dragRef.current = null
+      setIsDragging(false)
+      return
+    }
+    didDragRef.current = false
     if (viewport.zoom <= 1.01 || e.button !== 0) return
     const target = e.target as Element
     if (target.closest('[data-map-marker="true"]')) return
@@ -373,6 +427,7 @@ export default function CrimeaVillagesMap({
   }
 
   const handlePointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (activePointersRef.current.size > 1) return
     const drag = dragRef.current
     const svg = svgRef.current
     if (!drag || !svg || drag.pointerId !== e.pointerId) return
@@ -380,21 +435,36 @@ export default function CrimeaVillagesMap({
     if (rect.width <= 0 || rect.height <= 0) return
     const dx = e.clientX - drag.startX
     const dy = e.clientY - drag.startY
-    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) drag.moved = true
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      drag.moved = true
+      didDragRef.current = true
+    }
     const svgDx = (dx / rect.width) * vw
     const svgDy = (dy / rect.height) * vh
     setViewport((prev) => clampViewport({ ...prev, cx: drag.startCx - svgDx, cy: drag.startCy - svgDy }))
   }
 
   const handlePointerEnd = (e: ReactPointerEvent<SVGSVGElement>) => {
+    activePointersRef.current.delete(e.pointerId)
     if (dragRef.current?.pointerId === e.pointerId) {
       dragRef.current = null
       setIsDragging(false)
     }
   }
 
-  // Approximate width of 50 km in SVG units (~350 km across Crimea width ~520 SVG units)
-  const scale50KmPx = Math.max(24, Math.min(96, Math.round(74 * viewport.zoom)))
+  const handleDistrictToggle = (id: CrimeaDistrictId) => {
+    if (didDragRef.current) {
+      didDragRef.current = false
+      return
+    }
+    if (!onSelectDistrict) return
+    onSelectDistrict(selectedDistrict === id ? 'all' : id)
+  }
+
+  // Dynamic scale bar tied to rendered SVG width and zoom level
+  const pxPerKm = svgWidthPx / (vw * KM_PER_SVG_UNIT)
+  const scaleStepKm = ([50, 25, 10, 5] as const).find((km) => km * pxPerKm <= 96) ?? 5
+  const scaleBarPx = Math.max(24, Math.min(96, Math.round(scaleStepKm * pxPerKm)))
 
   const filterButtons: Array<{ id: MapFilterMode; label: string; count: number }> = [
     { id: 'all', label: t('meetings.map_filter_all'), count: CRIMEAN_VILLAGES.length },
@@ -493,7 +563,7 @@ export default function CrimeaVillagesMap({
           className="absolute left-3 top-3 z-10 w-8 h-8 rounded-full bg-white/90 border border-sky-200 shadow-sm flex flex-col items-center justify-center text-[9px] font-bold text-emerald-800 pointer-events-none"
         >
           <span className="leading-none">▲</span>
-          <span className="leading-none">N</span>
+          <span className="leading-none">{t('namaz.cardinals.N')}</span>
         </div>
 
         {/* Scale bar */}
@@ -501,11 +571,37 @@ export default function CrimeaVillagesMap({
           aria-hidden="true"
           className="absolute left-12 top-3 z-10 bg-white/85 px-1.5 py-0.5 rounded border border-sky-200/80 text-[9px] font-medium text-gray-600 pointer-events-none flex flex-col items-center gap-0.5"
         >
-          <span>~50 {t('meetings.map_km')}</span>
+          <span>~{scaleStepKm} {t('meetings.map_km')}</span>
           <span
             className="block h-1 border-x border-b border-emerald-700"
-            style={{ width: `${scale50KmPx}px` }}
+            style={{ width: `${scaleBarPx}px` }}
           />
+        </div>
+
+        {/* Selected district reset pill */}
+        {activeDistrictObj && (
+          <div className="absolute left-3 bottom-10 z-10 flex items-center gap-1.5 bg-emerald-700/95 text-white px-2.5 py-1 rounded-full shadow-md text-[11px] font-semibold max-w-[75%]">
+            <span className="truncate">{formatDistrictName(activeDistrictObj, i18n.language)}</span>
+            {onSelectDistrict && (
+              <button
+                type="button"
+                onClick={() => onSelectDistrict('all')}
+                aria-label={t('meetings.map_reset_district')}
+                title={t('meetings.map_reset_district')}
+                className="w-4 h-4 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center flex-shrink-0 text-[10px] leading-none transition-colors"
+              >
+                ×
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* OSM attribution */}
+        <div
+          aria-hidden="true"
+          className="absolute right-3 bottom-10 z-10 bg-white/75 px-1.5 py-0.5 rounded text-[9px] text-slate-500 pointer-events-none"
+        >
+          © OpenStreetMap
         </div>
 
         <svg
@@ -565,14 +661,117 @@ export default function CrimeaVillagesMap({
             </text>
           </g>
 
-          {/* Crimea peninsula outline */}
+          {/* Layer 1: Real OSM peninsula base fill */}
           <path
             d={coastlinePath}
-            fill="#f0fdf4"
-            stroke="#10b981"
-            strokeWidth={2 * invScale}
+            fill="#e2f3ea"
+            stroke="#059669"
+            strokeWidth={1.6 * invScale}
             strokeLinejoin="round"
             className="drop-shadow-sm"
+          />
+
+          {/* Layer 2: Clickable district boundaries (20 regions) */}
+          <g>
+            {districtPaths.map(({ id, d, district }) => {
+              const isSelected = selectedDistrict === id
+              const isHovered = hoveredDistrictId === id
+              const hasSelection = selectedDistrict !== 'all'
+              const label = district ? formatDistrictName(district, i18n.language) : id
+              const fill = isSelected
+                ? '#a7f3d0'
+                : isHovered
+                  ? '#d1fae5'
+                  : hasSelection
+                    ? '#f1f5f9'
+                    : '#f0fdf4'
+              const stroke = isSelected
+                ? '#047857'
+                : isHovered
+                  ? '#10b981'
+                  : hasSelection
+                    ? '#cbd5e1'
+                    : '#6ee7b7'
+              return (
+                <path
+                  key={id}
+                  d={d}
+                  fill={fill}
+                  fillOpacity={hasSelection && !isSelected && !isHovered ? 0.85 : 1}
+                  stroke={stroke}
+                  strokeWidth={(isHovered ? 1.3 : 0.75) * invScale}
+                  strokeLinejoin="round"
+                  role={onSelectDistrict ? 'button' : undefined}
+                  tabIndex={onSelectDistrict ? 0 : undefined}
+                  aria-label={label}
+                  aria-pressed={onSelectDistrict ? isSelected : undefined}
+                  onMouseEnter={() => setHoveredDistrictId(id)}
+                  onMouseLeave={() => setHoveredDistrictId((prev) => (prev === id ? null : prev))}
+                  onClick={() => handleDistrictToggle(id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      handleDistrictToggle(id)
+                    }
+                  }}
+                  className={onSelectDistrict ? 'cursor-pointer transition-colors focus:outline-none' : 'transition-colors'}
+                >
+                  <title>{label}</title>
+                </path>
+              )
+            })}
+          </g>
+
+          {/* Layer 3: Selected district glowing outline & label rendered above neighbors */}
+          {activeDistrictObj && activeDistrictPoly && (() => {
+            const activePath = getDistrictSvgPath(activeDistrictObj.id)
+            const center = projectCrimeaCoords(activeDistrictPoly.labelLat, activeDistrictPoly.labelLng)
+            const label = formatDistrictName(activeDistrictObj, i18n.language)
+            return (
+              <g pointerEvents="none">
+                <path
+                  d={activePath}
+                  fill="none"
+                  stroke="#10b981"
+                  strokeOpacity="0.3"
+                  strokeWidth={6 * invScale}
+                  strokeLinejoin="round"
+                />
+                <path
+                  d={activePath}
+                  fill="#6ee7b7"
+                  fillOpacity="0.28"
+                  stroke="#047857"
+                  strokeWidth={2.2 * invScale}
+                  strokeLinejoin="round"
+                />
+                <text
+                  x={center.x}
+                  y={center.y}
+                  textAnchor="middle"
+                  fontSize={10.5 * invScale}
+                  fontWeight="700"
+                  fill="#065f46"
+                  stroke="#ffffff"
+                  strokeWidth={3.2 * invScale}
+                  paintOrder="stroke"
+                  opacity="0.92"
+                >
+                  {label}
+                </text>
+              </g>
+            )
+          })()}
+
+          {/* Outer coastline reinforcement */}
+          <path
+            d={coastlinePath}
+            fill="none"
+            stroke="#059669"
+            strokeOpacity="0.55"
+            strokeWidth={1.1 * invScale}
+            strokeLinejoin="round"
+            pointerEvents="none"
           />
 
           {/* Reference city landmarks */}
@@ -806,12 +1005,7 @@ export default function CrimeaVillagesMap({
                   )}
                 </div>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  {[
-                    selectedVillage.historicalCrh,
-                    selectedDistrictObj ? formatDistrictName(selectedDistrictObj, i18n.language) : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  {formatVillageSubtitle(selectedVillage, i18n.language)}
                 </p>
               </div>
               <a
@@ -866,7 +1060,7 @@ export default function CrimeaVillagesMap({
           </div>
         ) : (
           <p className="text-xs text-gray-500 text-center py-1">
-            {t('meetings.map_tap_hint_v2')}
+            {t('meetings.map_tap_hint_v2')} {onSelectDistrict ? t('meetings.map_district_hint') : ''}
           </p>
         )}
       </div>

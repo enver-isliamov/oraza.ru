@@ -292,6 +292,81 @@ export function useRamadanTracker(userId: string | null, hijriYear: number) {
   const logs: FastingLogsMap = userId ? remoteLogs ?? {} : localLogs
   const qaza: QazaCounters = userId ? remoteQaza ?? DEFAULT_QAZA_COUNTERS : localQaza
 
+  const qazaLatestRef = useRef<QazaCounters>(qaza)
+  const qazaCommittedRef = useRef<QazaCounters>(qaza)
+  const qazaDirtyRef = useRef(false)
+  const qazaFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const qazaInFlightRef = useRef(false)
+  const qazaVersionRef = useRef(0)
+  const qazaLastKeyRef = useRef<QazaKey | null>(null)
+  const activeUserIdRef = useRef<string | null>(userId)
+  activeUserIdRef.current = userId
+
+  if (!qazaDirtyRef.current && !qazaInFlightRef.current) {
+    qazaLatestRef.current = qaza
+    qazaCommittedRef.current = qaza
+  }
+
+  const flushQaza = useCallback(
+    async (targetUserId: string, targetSwrKey: string) => {
+      if (qazaInFlightRef.current || !qazaDirtyRef.current) return
+      qazaInFlightRef.current = true
+      try {
+        while (qazaDirtyRef.current) {
+          const versionToSend = qazaVersionRef.current
+          const payloadSnapshot: QazaCounters = { ...qazaLatestRef.current }
+          const keySnapshot = qazaLastKeyRef.current
+          qazaDirtyRef.current = false
+
+          const { error } = await supabase.from('qaza_counters').upsert(
+            {
+              user_id: targetUserId,
+              ...payloadSnapshot,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'user_id' }
+          )
+
+          const isSameUser = activeUserIdRef.current === targetUserId
+          if (error) {
+            if (isSameUser && qazaVersionRef.current === versionToSend) {
+              qazaLatestRef.current = qazaCommittedRef.current
+              await mutate(targetSwrKey, qazaCommittedRef.current, false)
+              toast.error(t('common.error'))
+            } else if (isSameUser && !qazaDirtyRef.current) {
+              toast.error(t('common.error'))
+            }
+            break
+          }
+
+          if (isSameUser) {
+            qazaCommittedRef.current = payloadSnapshot
+          }
+          if (keySnapshot) {
+            reachGoal('qaza_updated', { type: keySnapshot })
+          }
+        }
+      } finally {
+        qazaInFlightRef.current = false
+      }
+    },
+    [t]
+  )
+
+  useEffect(() => {
+    const effectUserId = userId
+    const effectSwrKey = qazaSwrKey
+    return () => {
+      if (qazaFlushTimerRef.current) {
+        clearTimeout(qazaFlushTimerRef.current)
+        qazaFlushTimerRef.current = null
+        if (effectUserId && effectSwrKey && qazaDirtyRef.current) {
+          void flushQaza(effectUserId, effectSwrKey)
+        }
+      }
+    }
+  }, [userId, qazaSwrKey, flushQaza])
+
   const setDayStatus = useCallback(
     async (day: number, status: FastingStatus | null) => {
       if (day < 1 || day > 30) return
@@ -347,9 +422,14 @@ export function useRamadanTracker(userId: string | null, hijriYear: number) {
   )
 
   const persistQaza = useCallback(
-    async (key: QazaKey, nextValue: number) => {
-      const clamped = clampQaza(nextValue)
-      const next: QazaCounters = { ...qaza, [key]: clamped }
+    (key: QazaKey, computeNextValue: (current: number) => number) => {
+      const base =
+        userId && (qazaDirtyRef.current || qazaInFlightRef.current)
+          ? qazaLatestRef.current
+          : qaza
+      const clamped = clampQaza(computeNextValue(base[key] ?? 0))
+      const next: QazaCounters = { ...base, [key]: clamped }
+      qazaLatestRef.current = next
 
       if (!userId) {
         setLocalQaza(next)
@@ -358,34 +438,32 @@ export function useRamadanTracker(userId: string | null, hijriYear: number) {
         return
       }
 
-      const prev = qaza
-      await mutate(qazaSwrKey!, next, false)
-
-      const { error } = await supabase.from('qaza_counters').upsert(
-        {
-          user_id: userId,
-          ...next,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'user_id' }
-      )
-      if (error) {
-        await mutate(qazaSwrKey!, prev, false)
-        toast.error(t('common.error'))
-        return
+      if (!qazaDirtyRef.current && !qazaInFlightRef.current) {
+        qazaCommittedRef.current = qaza
       }
-      reachGoal('qaza_updated', { type: key })
+      qazaDirtyRef.current = true
+      qazaVersionRef.current += 1
+      qazaLastKeyRef.current = key
+      void mutate(qazaSwrKey!, next, false)
+
+      if (qazaFlushTimerRef.current) {
+        clearTimeout(qazaFlushTimerRef.current)
+      }
+      qazaFlushTimerRef.current = setTimeout(() => {
+        qazaFlushTimerRef.current = null
+        void flushQaza(userId, qazaSwrKey!)
+      }, 250)
     },
-    [qaza, userId, qazaSwrKey, t]
+    [qaza, userId, qazaSwrKey, flushQaza]
   )
 
   const adjustQaza = useCallback(
-    (key: QazaKey, delta: number) => persistQaza(key, (qaza[key] ?? 0) + delta),
-    [persistQaza, qaza]
+    (key: QazaKey, delta: number) => persistQaza(key, (current) => current + delta),
+    [persistQaza]
   )
 
   const setQazaValue = useCallback(
-    (key: QazaKey, value: number) => persistQaza(key, value),
+    (key: QazaKey, value: number) => persistQaza(key, () => value),
     [persistQaza]
   )
 

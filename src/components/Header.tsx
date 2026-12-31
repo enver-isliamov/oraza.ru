@@ -1,6 +1,7 @@
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { User, MapPin, ChevronLeft, Bell, Heart } from 'lucide-react'
+import { mutate } from 'swr'
 import { useAuth } from '../hooks/useAuth'
 import { useNotifications } from '../hooks/useNotifications'
 import { supabase } from '../lib/supabase'
@@ -29,6 +30,11 @@ export default function Header() {
     await i18n.changeLanguage(nextLang)
     reachGoal('language_changed', { lang: nextLang, source: 'header' })
     if (user) {
+      mutate(
+        `profile_${user.id}`,
+        (prev: typeof profile) => (prev ? { ...prev, language: nextLang } : prev),
+        false
+      )
       try {
         await supabase.from('profiles').update({ language: nextLang }).eq('id', user.id)
       } catch {
@@ -101,7 +107,7 @@ export default function Header() {
               className="rounded-full gap-1.5 pl-2 pr-3"
             >
               {profile?.avatar_url ? (
-                <img src={profile.avatar_url} alt="" className="w-5 h-5 rounded-full object-cover" />
+                <img src={profile.avatar_url} alt="" referrerPolicy="no-referrer" className="w-5 h-5 rounded-full object-cover" />
               ) : (
                 <User className="w-4 h-4" />
               )}

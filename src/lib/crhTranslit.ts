@@ -69,14 +69,16 @@ const PROTECTED_RE = new RegExp(
   [
     '\\{\\{[^}]+\\}\\}', // i18next interpolations
     '<\\/?[A-Za-z0-9_-]+(?:\\s[^>]*)?>', // XML/HTML tags used by <Trans>
-    'https?:\\/\\/[^\\s<>"\')]+', // URLs
+    'https?:\\/\\/[^\\s<>"\')]*', // URLs (including bare https:// / http://)
     '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}', // emails
     '@[A-Za-z0-9_]+', // @handles
     '(?:qmdi\\.ru|oraza\\.ru|pay\\.cloudtips\\.ru|t\\.me)', // known domains
+    '\\.ics(?![A-Za-z0-9_])', // calendar file extension
     '[\\u0600-\\u06FF\\u0750-\\u077F\\uFB50-\\uFDFF\\uFE70-\\uFEFF]+', // Arabic script
-    '\\b(?:ORAZA|Telegram|Google|CloudTips|Supabase|Vercel|PWA|Web Push|Magic Link|Feature Toggles|iPhone|iOS|Android|Chrome|Safari|JPG|PNG|WebP|HTTPS|URL|SMS|QR|ID|Email|email|username|Dashboard|Admin|Moderator|152-FZ|152-ФЗ|RU|CRH|QRM|MB|МБ|Diyanet|QMDİ|cookie|localStorage|Row Level Security|RLS|ym-disable-keys|ym-hide-content|endpoint|Bot API|OAuth|API|push|Push)\\b',
+    '(?<![\\p{L}\\p{N}_])(?:152-ФЗ|152-FZ|QMDİ|МБ)(?![\\p{L}\\p{N}_])', // non-ASCII boundary tokens
+    '\\b(?:ORAZA|Telegram|Google|CloudTips|Supabase|Vercel|PWA|Web Push|Magic Link|Feature Toggles|iPhone|iOS|Android|Chrome|Safari|JPG|PNG|WebP|PDF|A4|HTTPS|URL|SMS|QR|ID|Email|email|username|Dashboard|Admin|Moderator|RU|CRH|QRM|MB|Diyanet|cookie|localStorage|Row Level Security|RLS|ym-disable-keys|ym-hide-content|endpoint|Bot API|OAuth|API|push|Push)\\b',
   ].join('|'),
-  'g'
+  'gu'
 )
 
 const LATN_TO_CYRL_DICT: Record<string, string> = {

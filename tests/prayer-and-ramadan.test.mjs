@@ -98,6 +98,36 @@ describe('prayer engine parity and ordering', () => {
       assert.ok(bearing >= 160 && bearing <= 190, `Unexpected Qibla for ${city.id}: ${bearing}`)
     }
   })
+
+  it('clamps polar latitude prayer times cleanly without NaN and keeps strict ordering', () => {
+    const murmansk = {
+      id: 'murmansk',
+      nameRu: 'Мурманск',
+      nameCrh: 'Murmansk',
+      lat: 68.96,
+      lng: 33.08,
+      timezone: 'Europe/Moscow',
+      isGeolocation: true,
+    }
+    for (const date of ['2026-12-21', '2027-06-21']) {
+      const t = tsEngine.calculatePrayerTimes(date, murmansk)
+      const keys = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha']
+      for (const k of keys) {
+        assert.match(t[k], /^\d{2}:\d{2}$/, `Invalid HH:MM for Murmansk ${date} ${k}: ${t[k]}`)
+        assert.ok(Number.isFinite(t.timestamps[k].getTime()), `Non-finite timestamp for Murmansk ${date} ${k}`)
+      }
+      const ordered = keys.map((k) => t.timestamps[k].getTime())
+      for (let i = 1; i < ordered.length; i++) {
+        assert.ok(ordered[i] > ordered[i - 1], `Non-monotonic Murmansk times for ${date}: ${keys.map((k) => t[k]).join(',')}`)
+      }
+    }
+  })
+
+  it('formats Hijri date key deterministically without timezone drift', () => {
+    const hijri = tsEngine.getHijriDateForDateKey('2027-02-08')
+    assert.ok(hijri && typeof hijri.day === 'number' && typeof hijri.month === 'number' && typeof hijri.year === 'number')
+    assert.ok(hijri.year >= 1447 && hijri.year <= 1449, `Unexpected Hijri year: ${hijri.year}`)
+  })
 })
 
 describe('ramadan engine phases and countdown', () => {

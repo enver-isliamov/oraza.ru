@@ -17,7 +17,7 @@ declare let self: ServiceWorkerGlobalScope & {
 
 const LEGACY_CACHES = ['oraza-v4', 'oraza-static-v4', 'oraza-api-v4']
 const PUBLIC_SUPABASE_TABLES_RE =
-  /\/rest\/v1\/(prayer_times|ethno_events|rituals|ritual_steps|app_settings|community_masters)(\?|$)/
+  /\/rest\/v1\/(prayer_times|ethno_events|rituals|ritual_steps|app_settings)(\?|$)/
 const SAFE_INTERNAL_PATH_RE = /^\/[a-zA-Z0-9/_?=&%-]*$/
 
 self.skipWaiting()
@@ -47,7 +47,13 @@ precacheAndRoute(self.__WB_MANIFEST)
 const htmlNavigationStrategy = new NetworkFirst({
   cacheName: 'oraza-html-v1',
   networkTimeoutSeconds: 4,
-  plugins: [new CacheableResponsePlugin({ statuses: [200] })],
+  plugins: [
+    new CacheableResponsePlugin({ statuses: [200] }),
+    new ExpirationPlugin({
+      maxEntries: 30,
+      maxAgeSeconds: 7 * 24 * 60 * 60,
+    }),
+  ],
 })
 
 registerRoute(
@@ -63,7 +69,14 @@ registerRoute(
       return fallback ?? Response.error()
     },
     {
-      denylist: [/^\/api\//, /^\/assets\//, /^\/\.well-known\//, /\/[^/?]+\.[^/]+$/],
+      denylist: [
+        /^\/api\//,
+        /^\/auth\//,
+        /^\/admin(\/|$)/,
+        /^\/assets\//,
+        /^\/\.well-known\//,
+        /\/[^/?]+\.[^/]+$/,
+      ],
     }
   )
 )

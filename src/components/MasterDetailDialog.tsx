@@ -48,7 +48,7 @@ export default function MasterDetailDialog({
 
   const approvedReviewsCount = reviews.filter((r) => r.status === 'approved').length
   const ratingValue = Number(master.rating_avg ?? 0)
-  const reviewsCount = Number(master.reviews_count ?? approvedReviewsCount)
+  const reviewsCount = Math.max(approvedReviewsCount, Number(master.reviews_count ?? 0))
   const photosCount = photos.length
 
   return (

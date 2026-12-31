@@ -12,6 +12,7 @@ import {
 import { Input } from './ui/input'
 import { Button } from './ui/button'
 import { CRIMEAN_CITIES, ResolvedCity } from '../data/cities'
+import { normalizeSearchText } from '../data/villages'
 import { GeolocationResult } from '../hooks/useSelectedCity'
 import { isCrhLanguage, pickLocalizedText } from '../lib/crhTranslit'
 
@@ -37,13 +38,13 @@ export default function CityPickerDialog({
   const [query, setQuery] = useState('')
 
   const filteredCities = useMemo(() => {
-    const trimmed = query.trim().toLowerCase()
+    const trimmed = normalizeSearchText(query)
     if (!trimmed) return CRIMEAN_CITIES
     return CRIMEAN_CITIES.filter(
       (city) =>
-        city.nameRu.toLowerCase().includes(trimmed) ||
-        city.nameCrh.toLowerCase().includes(trimmed) ||
-        pickLocalizedText(city.nameRu, city.nameCrh, 'crh-Cyrl').toLowerCase().includes(trimmed)
+        normalizeSearchText(city.nameRu).includes(trimmed) ||
+        normalizeSearchText(city.nameCrh).includes(trimmed) ||
+        normalizeSearchText(pickLocalizedText(city.nameRu, city.nameCrh, 'crh-Cyrl')).includes(trimmed)
     )
   }, [query])
 

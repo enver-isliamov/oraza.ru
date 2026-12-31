@@ -175,7 +175,7 @@ export default function Ramadan() {
       isQadr27: selectedDay === 27,
       currentStatus: logs[selectedDay] ?? null,
     }
-  }, [selectedDay, status.season, city, logs])
+  }, [selectedDay, status.season, city, logs, dateLocale])
 
   const handleCopyDua = async (duaId: string, text: string) => {
     try {

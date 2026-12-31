@@ -58,10 +58,16 @@ export default function MastersCatalog() {
   useSeoMeta({ title: seo.title, description: seo.description, canonicalPath: seo.path, ogImage: seo.ogImage })
 
   const ritualFilter = searchParams.get('ritual') || ''
-  const categoryParam = (searchParams.get('category') || 'all') as MasterCategory | 'all'
+  const rawCategoryParam = searchParams.get('category') || 'all'
+  const categoryParam: MasterCategory | 'all' = MASTER_CATEGORIES.some((c) => c.id === rawCategoryParam)
+    ? (rawCategoryParam as MasterCategory)
+    : 'all'
 
   const [query, setQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<MasterCategory | 'all'>(categoryParam)
+  useEffect(() => {
+    setSelectedCategory(categoryParam)
+  }, [categoryParam])
   const [onlyVerified, setOnlyVerified] = useState(false)
   const [onlyHalal, setOnlyHalal] = useState(false)
   const [onlyWithPhotos, setOnlyWithPhotos] = useState(false)

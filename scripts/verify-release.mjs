@@ -197,7 +197,9 @@ try {
   // 8. Check i18n crh-Latn for unexpected Cyrillic + zero native alert() in src/
   console.log('[8/10] Checking i18n crh-Latn and scanning for native alert()...')
   const i18nSrc = fs.readFileSync(path.join(REPO, 'src/i18n.ts'), 'utf8')
-  const crhPart = i18nSrc.slice(i18nSrc.indexOf("'crh-Latn'"))
+  const crhDeclIdx = i18nSrc.indexOf('const crhLatnTranslation')
+  const crhStart = crhDeclIdx !== -1 ? crhDeclIdx : i18nSrc.indexOf("'crh-Latn'")
+  const crhPart = i18nSrc.slice(crhStart)
   const allowedKeys = new Set(['lang_ru', 'lang_crh_cyrl', 'thanks_ru'])
   const badCyr = []
   for (const line of crhPart.split('\n')) {

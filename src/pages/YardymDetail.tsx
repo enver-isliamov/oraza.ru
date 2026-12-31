@@ -85,7 +85,7 @@ export default function YardymDetail() {
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
-    if (!user || !id) {
+    if (!user || !id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
       setHasResponded(false)
       return
     }
@@ -159,6 +159,8 @@ export default function YardymDetail() {
     if (!error) {
       mutate(`yardym_detail_${request.id}`)
       toast.success(t('common.success'))
+    } else {
+      toast.error(error.message || t('common.error'))
     }
   }
 

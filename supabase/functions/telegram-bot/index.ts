@@ -110,6 +110,10 @@ Deno.serve(async (req) => {
   try {
     // Branch A: Telegram webhook updates
     if (isTelegram && body?.message) {
+      const chatType = body.message?.chat?.type
+      if (chatType !== 'private') {
+        return jsonResponse({ ok: true }, 200)
+      }
       const chatId = body.message?.chat?.id
       const telegramUserId = body.message?.from?.id
       const text = typeof body.message?.text === 'string' ? body.message.text.trim() : ''

@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useId } from 'react'
 import useSWR, { mutate } from 'swr'
 import { supabase, HelpRequestRow } from '../lib/supabase'
 
 export function useHelpRequests() {
+  const instanceId = useId()
   const { data: requests = [], isLoading: loading } = useSWR('help_requests', async () => {
     const { data, error } = await supabase
       .from('help_requests_with_count').select('*').eq('status', 'active')
@@ -12,18 +13,18 @@ export function useHelpRequests() {
   })
 
   useEffect(() => {
-    const channel = supabase.channel('help_rt')
+    const channel = supabase.channel(`help_rt_${instanceId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'help_requests' }, () => mutate('help_requests'))
       .subscribe()
     return () => { supabase.removeChannel(channel) }
-  }, [])
+  }, [instanceId])
 
   const addRequest = async (data: Omit<HelpRequestRow, 'id'|'created_at'|'updated_at'|'responses_count'>, userId?: string) => {
     if (userId) {
       const { count } = await supabase.from('help_requests')
         .select('*', { count: 'exact', head: true })
         .eq('author_id', userId)
-        .eq('status', 'active');
+        .in('status', ['active', 'pending']);
       
       if (count && count >= 3) {
         return { data: null, error: new Error('У вас уже есть 3 активных обращения. Закройте старые, чтобы добавить новое.') };
@@ -40,16 +41,7 @@ export function useHelpRequests() {
       .insert({ request_id: requestId, user_id: userId ?? null })
     if (!error) {
       mutate('help_requests')
-      const request = requests.find(r => r.id === requestId)
-      if (request && request.author_id && request.author_id !== userId) {
-        await supabase.from('user_notifications').insert({
-          user_id: request.author_id,
-          type: 'help_response',
-          title: 'Новый отклик',
-          body: `Кто-то откликнулся на вашу просьбу "${request.title}".`,
-          link: `/yardym/${requestId}`
-        })
-      }
+      mutate(`yardym_detail_${requestId}`)
     }
     return { error }
   }
@@ -58,7 +50,10 @@ export function useHelpRequests() {
     const { error } = await supabase.from('help_requests')
       .update({ status: 'completed' })
       .eq('id', requestId)
-    if (!error) mutate('help_requests')
+    if (!error) {
+      mutate('help_requests')
+      mutate(`yardym_detail_${requestId}`)
+    }
     return { error }
   }
 
@@ -87,7 +82,10 @@ export function useHelpRequests() {
       console.error('Supabase Update Error:', error);
     }
     
-    if (!error) mutate('help_requests')
+    if (!error) {
+      mutate('help_requests')
+      mutate(`yardym_detail_${requestId}`)
+    }
     return { error }
   }
 
