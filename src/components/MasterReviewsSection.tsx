@@ -263,6 +263,7 @@ export default function MasterReviewsSection({
                         <img
                           src={review.author.avatar_url}
                           alt={authorName}
+                          referrerPolicy="no-referrer"
                           className="w-7 h-7 rounded-full object-cover flex-shrink-0"
                         />
                       ) : (

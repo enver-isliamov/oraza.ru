@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react'
 import { Session, User } from '@supabase/supabase-js'
 import useSWR, { mutate } from 'swr'
 import { supabase, Profile } from '../lib/supabase'
@@ -25,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [user, setUser] = useState<User | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
+  const syncedLangUserIdRef = useRef<string | null>(null)
 
   const { data: profile, error: profileSWRerror, isLoading: profileLoading } = useSWR(
     user ? `profile_${user.id}` : null,
@@ -96,7 +97,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } as Profile
       }
 
-      if (data.language) {
+      if (data.language && syncedLangUserIdRef.current !== user!.id) {
+        syncedLangUserIdRef.current = user!.id
         const normalizedProfileLang = normalizeAppLanguage(data.language)
         if (normalizedProfileLang !== normalizeAppLanguage(i18n.language)) {
           i18n.changeLanguage(normalizedProfileLang)
@@ -117,6 +119,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!mounted) return
+      if (!nextSession) {
+        syncedLangUserIdRef.current = null
+      }
       setSession(nextSession)
       setUser(nextSession?.user ?? null)
       setAuthLoading(false)
@@ -178,9 +183,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     const currentUserId = user?.id
+    syncedLangUserIdRef.current = null
     await supabase.auth.signOut()
     if (currentUserId) {
-      await mutate(`profile_${currentUserId}`, null, false)
+      await mutate(`profile_${currentUserId}`, undefined, false)
     }
   }
 
@@ -200,7 +206,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         profile: profile || null,
         profileError,
-        loading: authLoading || Boolean(user && profileLoading),
+        loading: authLoading || Boolean(user && (profileLoading || (profile === undefined && !profileSWRerror))),
         isAuthenticated: Boolean(session),
         signInWithMagicLink,
         signInWithGoogle,

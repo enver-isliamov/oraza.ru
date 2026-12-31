@@ -52,6 +52,13 @@ function Profile() {
   const [telegramLinked, setTelegramLinked] = useState(false);
 
   useEffect(() => {
+    if (!isEditingName && profile) {
+      setNewName(profile.name || '');
+      setNewUsername(profile.username || '');
+    }
+  }, [profile, isEditingName]);
+
+  useEffect(() => {
     if (!user) return;
     // Check if telegram is already linked
     supabase.from('telegram_users').select('telegram_id').eq('user_id', user.id).maybeSingle()
@@ -103,8 +110,9 @@ function Profile() {
     if (!user) return;
     setSavingProfile(true);
     try {
+      const trimmedUsername = newUsername.trim();
       // Validate username: only letters, numbers and underscores, 3-20 chars
-      if (newUsername && !/^[a-zA-Z0-9_]{3,20}$/.test(newUsername)) {
+      if (trimmedUsername && !/^[a-zA-Z0-9_]{3,20}$/.test(trimmedUsername)) {
         toast.error(t('profile.username_error'));
         return;
       }
@@ -112,8 +120,8 @@ function Profile() {
       const { error } = await supabase
         .from('profiles')
         .update({ 
-          name: newName,
-          username: newUsername.toLowerCase() || null
+          name: newName.trim(),
+          username: trimmedUsername.toLowerCase() || null
         })
         .eq('id', user.id);
 
@@ -125,6 +133,8 @@ function Profile() {
         }
       } else {
         setIsEditingName(false);
+        await refreshProfile();
+        toast.success(t('common.saved'));
       }
     } catch (error) {
       console.error('Error updating profile:', error);
@@ -135,14 +145,20 @@ function Profile() {
   };
 
   const setLanguageState = async (lang: AppLanguage) => {
-    i18n.changeLanguage(lang);
+    await i18n.changeLanguage(lang);
     reachGoal('language_changed', { lang, source: 'profile' });
     if (user) {
+      if (profile) {
+        void mutate(`profile_${user.id}`, { ...profile, language: lang }, false);
+      }
       try {
-        await supabase
+        const { error } = await supabase
           .from('profiles')
           .update({ language: lang })
           .eq('id', user.id);
+        if (error) {
+          console.error('Error updating language:', error);
+        }
       } catch (error) {
         console.error('Error updating language:', error);
       }
@@ -162,7 +178,11 @@ function Profile() {
         .eq('id', user.id);
       if (error) throw error;
       reachGoal('profile_village_set', { from_directory: Boolean(selection?.villageId) });
-      await Promise.all([refreshProfile(), mutate(VILLAGE_COUNTS_SWR_KEY)]);
+      await Promise.all([
+        refreshProfile(),
+        mutate(VILLAGE_COUNTS_SWR_KEY),
+        mutate((key) => typeof key === 'string' && key.startsWith('village_member_count:')),
+      ]);
       toast.success(t('profile.home_village_saved'));
     } catch (error) {
       console.error('Error updating home village:', error);
@@ -424,7 +444,7 @@ function Profile() {
             <div className="relative group">
               <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center overflow-hidden">
                 {loading ? <Skeleton className="w-full h-full" /> : profile.avatar_url ? (
-                  <img src={profile.avatar_url} alt={profile.name} className="w-full h-full object-cover" />
+                  <img src={profile.avatar_url} alt={profile.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                 ) : (
                   <User className="w-10 h-10 text-emerald-600" />
                 )}
@@ -893,11 +913,6 @@ function Profile() {
               <p className="text-sm text-gray-500 mb-1">{t('profile.current_session')}</p>
               <p className="font-medium text-gray-800">{navigator.userAgent.split(' ')[0]} • {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
             </div>
-            {profile?.provider === 'email' && (
-              <Button variant="outline" className="w-full">
-                {t('profile.change_password')}
-              </Button>
-            )}
             <div className="pt-2 border-t border-gray-100 space-y-2">
               <button
                 type="button"

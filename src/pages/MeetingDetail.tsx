@@ -57,21 +57,32 @@ function MeetingDetail() {
   const [reportReason, setReportReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const parseDateOnly = (dateStr: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr);
+    if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+    return new Date(dateStr);
+  };
+
   const handleReport = async () => {
     if (!showReportModal || !user || !reportReason.trim()) return;
     setSubmitting(true);
-    const { error } = await supabase.from('reports').insert({
-      reporter_id: user.id,
-      target_type: showReportModal.type,
-      target_id: showReportModal.id,
-      reason: reportReason.trim(),
-      status: 'pending'
-    });
-    setSubmitting(false);
-    if (!error) {
+    try {
+      const { error } = await supabase.from('reports').insert({
+        reporter_id: user.id,
+        target_type: showReportModal.type,
+        target_id: showReportModal.id,
+        reason: reportReason.trim(),
+        status: 'pending'
+      });
+      if (error) {
+        toast.error(error.message || t('common.error'));
+        return;
+      }
       toast.success(t('meetings.report_success'));
       setShowReportModal(null);
       setReportReason('');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -82,37 +93,45 @@ function MeetingDetail() {
   const canEdit = Boolean(isOrganizer || isStaff);
   const safeFundUrl = getSafePaymentUrl(meeting?.fund_cloudtips_url);
 
-  const handleCopyFundLink = () => {
+  const handleCopyFundLink = async () => {
     if (!safeFundUrl) return;
-    navigator.clipboard.writeText(safeFundUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(safeFundUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error(t('common.error'));
+    }
   };
 
   const getGoogleCalendarUrl = () => {
     if (!meeting) return '';
-    const start = new Date(meeting.meeting_date);
-    if (meeting.meeting_time) {
-      const [h, m] = (meeting.meeting_time as string).split(':');
-      start.setHours(+h, +m);
-    }
-    const end = new Date(start.getTime() + 2 * 60 * 60 * 1000); // +2 hours
+    const dateKey = String(meeting.meeting_date).slice(0, 10);
+    const timeStr = meeting.meeting_time ? String(meeting.meeting_time).slice(0, 5) : '12:00';
+    // Crimea (Europe/Simferopol) is permanently UTC+03:00
+    const start = new Date(`${dateKey}T${timeStr}:00+03:00`);
+    const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
     const fmt = (d: Date) => d.toISOString().replace(/-|:|\.\d\d\d/g, '');
     return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(meeting.village)}&dates=${fmt(start)}/${fmt(end)}&details=${encodeURIComponent(meeting.description || '')}&location=${encodeURIComponent(meeting.location || '')}`;
   };
 
   const handleSaveFund = async () => {
     if (!id) return;
+    if (!Number.isFinite(fundForm.fund_current) || fundForm.fund_current < 0) {
+      toast.error(t('common.error'));
+      return;
+    }
     if (!isValidOptionalPaymentUrl(fundForm.fund_cloudtips_url)) {
       toast.error(t('common.invalid_payment_url'));
       return;
     }
     const { error } = await updateMeeting(id, {
       fund_current: fundForm.fund_current,
-      fund_cloudtips_url: normalizePaymentUrl(fundForm.fund_cloudtips_url),
-      fund_instructions: fundForm.fund_instructions || undefined,
+      fund_cloudtips_url: normalizePaymentUrl(fundForm.fund_cloudtips_url) || null,
+      fund_instructions: fundForm.fund_instructions.trim() || null,
     });
     if (!error) {
+      toast.success(t('meetings.saved'));
       setEditingFund(false);
     }
   };
@@ -145,7 +164,7 @@ function MeetingDetail() {
     if (!meeting) return null;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const mDate = new Date(meeting.meeting_date);
+    const mDate = parseDateOnly(meeting.meeting_date);
     mDate.setHours(0, 0, 0, 0);
     const diff = mDate.getTime() - today.getTime();
     return Math.ceil(diff / (1000 * 60 * 60 * 24));
@@ -251,7 +270,7 @@ function MeetingDetail() {
             </div>
             <div>
               <p className="font-semibold text-gray-800">
-                {format(new Date(meeting.meeting_date), 'd MMMM yyyy', { locale: dateLocale })}
+                {format(parseDateOnly(meeting.meeting_date), 'd MMMM yyyy', { locale: dateLocale })}
                 {meeting.meeting_time && <span className="text-emerald-600 ml-2">{t('meetings.at_time', { time: (meeting.meeting_time as string).slice(0,5) })}</span>}
               </p>
               {!meeting.meeting_time && <p className="text-sm text-amber-600">{t('meetings.time_not_set')}</p>}
@@ -325,7 +344,7 @@ function MeetingDetail() {
         )}
 
         {/* Fund Collection */}
-        {(meeting.fund_goal || canEdit) && (
+        {(meeting.fund_goal || safeFundUrl || meeting.fund_purpose || canEdit) && (
           <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-semibold text-gray-800 flex items-center gap-2">
@@ -418,7 +437,7 @@ function MeetingDetail() {
               {participants.map(p => (
                 <div key={p.id} className="flex items-center gap-1.5 bg-gray-50 rounded-full px-3 py-1">
                   {p.avatar_url
-                    ? <img src={p.avatar_url} className="w-5 h-5 rounded-full object-cover" alt="" />
+                    ? <img src={p.avatar_url} referrerPolicy="no-referrer" className="w-5 h-5 rounded-full object-cover" alt="" />
                     : <div className="w-5 h-5 bg-emerald-200 rounded-full flex items-center justify-center text-xs text-emerald-700">{p.name?.[0]?.toUpperCase()}</div>
                   }
                   <span className="text-sm text-gray-700">{p.name}</span>
@@ -496,11 +515,15 @@ function MeetingDetail() {
           </DialogHeader>
           <div className="space-y-4 py-1">
             <div className="space-y-1">
-              <Label>{t('meetings.fund_goal_label')}</Label>
+              <Label>{t('meetings.fund_collected_label')}</Label>
               <Input
                 type="number"
+                min={0}
                 value={fundForm.fund_current}
-                onChange={e => setFundForm((f: any) => ({ ...f, fund_current: +e.target.value }))}
+                onChange={e => {
+                  const val = e.target.value === '' ? 0 : Number(e.target.value);
+                  setFundForm((f) => ({ ...f, fund_current: Number.isFinite(val) ? Math.max(0, val) : 0 }));
+                }}
               />
             </div>
             <div className="space-y-1">

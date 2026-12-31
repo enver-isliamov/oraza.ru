@@ -10,15 +10,43 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(__dirname, '..')
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'oraza-verify-'))
 
+let currentStep = 'init'
+let emittedError = false
+
+function emitCiError(step, detail) {
+  if (process.env.GITHUB_ACTIONS !== 'true' || emittedError) return
+  emittedError = true
+  const safe = String(detail || 'Unknown failure')
+    .slice(-2000)
+    .replace(/%/g, '%25')
+    .replace(/\r/g, '%0D')
+    .replace(/\n/g, '%0A')
+  console.error(`::error title=verify-release (${step})::${safe}`)
+}
+
+function runStepCommand(cmd) {
+  try {
+    const out = execSync(cmd, { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    if (out) process.stdout.write(out)
+  } catch (err) {
+    const stdout = err?.stdout ? String(err.stdout) : ''
+    const stderr = err?.stderr ? String(err.stderr) : ''
+    if (stdout) process.stdout.write(stdout)
+    if (stderr) process.stderr.write(stderr)
+    const tail = `${stdout}\n${stderr}`.trim().split('\n').slice(-40).join('\n')
+    emitCiError(currentStep, tail || (err instanceof Error ? err.message : String(err)))
+    throw err
+  }
+}
+
 try {
   // 1. Typecheck Service Worker + production build + SEO prerender
+  currentStep = '1/10'
   console.log('[1/10] Typechecking SW and running npm run build...')
-  execSync('npx tsc -p tsconfig.sw.json --noEmit && npm run build', {
-    cwd: REPO,
-    stdio: 'inherit',
-  })
+  runStepCommand('npx tsc -p tsconfig.sw.json --noEmit && npm run build')
 
   // 2. Verify api/_lib/prayerCalc.js parity with src/lib/prayerEngine.ts (12 cities x 5 dates)
+  currentStep = '2/10'
   console.log('[2/10] Checking prayerCalc.js parity with prayerEngine.ts...')
   const peBundle = path.join(TMP_DIR, 'prayer_engine.mjs')
   const citiesBundle = path.join(TMP_DIR, 'cities.mjs')
@@ -54,6 +82,7 @@ try {
   }
 
   // 3. Verify /api/og returns valid 1200x630 PNG across all 4 modes
+  currentStep = '3/10'
   console.log('[3/10] Verifying /api/og PNG generation (4 modes)...')
   const { renderOgCardPng } = await import(`file://${path.join(REPO, 'api/_lib/ogRenderer.js')}`)
   const ogHandler = (await import(`file://${path.join(REPO, 'api/og.js')}`)).default
@@ -93,6 +122,7 @@ try {
   assertPng(renderOgCardPng({ type: 'master', categoryLabel: 'Кейтеринг', title: 'Халяль-кейтеринг Берекет', description: 'Плов и самса на свадьбу', city: 'Симферополь', priceHint: 'от 5 000 ₽', isVerified: true, halalVerified: true, ratingAvg: 4.9, reviewsCount: 12, photosCount: 4 }), 'og-master')
 
   // 4. Verify /api/meta UUID guard, XSS escaping, and PII exclusion
+  currentStep = '4/10'
   console.log('[4/10] Verifying /api/meta security (UUID, XSS, PII)...')
   const metaHandler = (await import(`file://${path.join(REPO, 'api/meta.js')}`)).default
   const rBad = makeMockRes()
@@ -161,6 +191,7 @@ try {
   }
 
   // 5. Validate vercel.json anchored bot regexes
+  currentStep = '5/10'
   console.log('[5/10] Validating vercel.json bot regexes...')
   const vercel = JSON.parse(fs.readFileSync(path.join(REPO, 'vercel.json'), 'utf8'))
   const bots = ['TelegramBot (like TwitterBot)', 'WhatsApp/2.23', 'vkShare; (http://vk.com)', 'facebookexternalhit/1.1', 'Mozilla/5.0 (compatible; Googlebot/2.1)', 'Mozilla/5.0 (compatible; YandexBot/3.0)', 'Discordbot/2.0', 'Viber/18.0', 'Twitterbot/1.0']
@@ -174,6 +205,7 @@ try {
   }
 
   // 6. Validate TWA manifest, assetlinks.json, and updater script
+  currentStep = '6/10'
   console.log('[6/10] Validating TWA config and assetlinks updater...')
   const twaManifest = JSON.parse(fs.readFileSync(path.join(REPO, 'twa/twa-manifest.json'), 'utf8'))
   assert.equal(twaManifest.packageId, 'ru.oraza.app')
@@ -185,6 +217,7 @@ try {
   assert.deepEqual(JSON.parse(fs.readFileSync(tmpAsset, 'utf8'))[0].target.sha256_cert_fingerprints, [sampleFp])
 
   // 7. Verify sitemap.xml URLs match prerendered dist/**/index.html files
+  currentStep = '7/10'
   console.log('[7/10] Verifying sitemap.xml and prerendered dist HTML pages...')
   const sitemap = fs.readFileSync(path.join(REPO, 'public/sitemap.xml'), 'utf8')
   const locs = [...sitemap.matchAll(/<loc>https:\/\/oraza\.ru([^<]*)<\/loc>/g)].map((m) => m[1] || '/')
@@ -195,9 +228,12 @@ try {
   }
 
   // 8. Check i18n crh-Latn for unexpected Cyrillic + zero native alert() in src/
+  currentStep = '8/10'
   console.log('[8/10] Checking i18n crh-Latn and scanning for native alert()...')
   const i18nSrc = fs.readFileSync(path.join(REPO, 'src/i18n.ts'), 'utf8')
-  const crhPart = i18nSrc.slice(i18nSrc.indexOf("'crh-Latn'"))
+  const crhDeclIdx = i18nSrc.indexOf('const crhLatnTranslation')
+  const crhStart = crhDeclIdx !== -1 ? crhDeclIdx : i18nSrc.indexOf("'crh-Latn'")
+  const crhPart = i18nSrc.slice(crhStart)
   const allowedKeys = new Set(['lang_ru', 'lang_crh_cyrl', 'thanks_ru'])
   const badCyr = []
   for (const line of crhPart.split('\n')) {
@@ -225,6 +261,7 @@ try {
   assert.deepEqual(alertHits, [], `Found native alert() calls in: ${alertHits.join(', ')}`)
 
   // 9. Privacy scan over repo files (skip .png, node_modules, dist, .git)
+  currentStep = '9/10'
   console.log('[9/10] Running privacy hygiene scan...')
   const privateRe = /PRIV-[0-9]+|orazaru\.vercel\.app/i
   const leakHits = []
@@ -247,13 +284,14 @@ try {
   assert.deepEqual(leakHits, [], `Private marker leaked into public repo files: ${leakHits.join(', ')}`)
 
   // 10. Run unit test suite (node --test)
+  currentStep = '10/10'
   console.log('[10/10] Running unit test suite (npm test)...')
-  execSync('npm test', {
-    cwd: REPO,
-    stdio: 'inherit',
-  })
+  runStepCommand('npm test')
 
   console.log(`ALL_VERIFY_CHECKS_PASSED (${locs.length} SEO pages)`)
+} catch (err) {
+  emitCiError(currentStep, err instanceof Error ? err.stack || err.message : String(err))
+  throw err
 } finally {
   fs.rmSync(TMP_DIR, { recursive: true, force: true })
 }

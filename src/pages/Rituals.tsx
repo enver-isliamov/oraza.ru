@@ -5,17 +5,6 @@ import {
   BookOpen,
   Search,
   CheckCircle2,
-  Heart,
-  Users,
-  Baby,
-  Gift,
-  Flame,
-  Moon,
-  Sunset,
-  Home as HomeIcon,
-  Sun,
-  Wheat,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { readRitualChecklistProgress, useRituals } from '../hooks/useRituals';
@@ -24,39 +13,9 @@ import { STATIC_SEO_ROUTES } from '../lib/seo';
 import { pickLocalizedText } from '../lib/crhTranslit';
 import type { RitualCategory } from '../types';
 import SectionTabs from '../components/SectionTabs';
+import { RitualIcon } from '../components/RitualIcon';
 
 type CategoryFilter = 'all' | RitualCategory;
-
-function RitualIcon({ iconName }: { iconName?: string }) {
-  switch (iconName) {
-    case 'ring':
-      return <Sparkles className="w-6 h-6 text-rose-500" />;
-    case 'users':
-      return <Users className="w-6 h-6 text-slate-600" />;
-    case 'heart':
-      return <Heart className="w-6 h-6 text-emerald-600" />;
-    case 'baby':
-      return <Baby className="w-6 h-6 text-sky-600" />;
-    case 'gift':
-      return <Gift className="w-6 h-6 text-amber-600" />;
-    case 'flame':
-      return <Flame className="w-6 h-6 text-amber-700" />;
-    case 'moon':
-      return <Moon className="w-6 h-6 text-indigo-600" />;
-    case 'sunset':
-      return <Sunset className="w-6 h-6 text-orange-500" />;
-    case 'book':
-      return <BookOpen className="w-6 h-6 text-emerald-700" />;
-    case 'home':
-      return <HomeIcon className="w-6 h-6 text-teal-600" />;
-    case 'sun':
-      return <Sun className="w-6 h-6 text-amber-500" />;
-    case 'wheat':
-      return <Wheat className="w-6 h-6 text-amber-700" />;
-    default:
-      return <BookOpen className="w-6 h-6 text-emerald-600" />;
-  }
-}
 
 function Rituals() {
   const navigate = useNavigate();

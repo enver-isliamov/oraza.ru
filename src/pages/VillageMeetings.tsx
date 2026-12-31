@@ -217,8 +217,18 @@ function VillageMeetings() {
       return;
     }
     reachGoal('profile_village_set', { from_directory: Boolean(selection.villageId) });
-    await Promise.all([refreshProfile(), mutate(VILLAGE_COUNTS_SWR_KEY)]);
+    await Promise.all([
+      refreshProfile(),
+      mutate(VILLAGE_COUNTS_SWR_KEY),
+      mutate((key) => typeof key === 'string' && key.startsWith('village_member_count:')),
+    ]);
     toast.success(t('meetings.my_village_saved'));
+  };
+
+  const parseDateOnly = (dateStr: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr);
+    if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+    return new Date(dateStr);
   };
 
   const handleCreateForVillage = (village: CrimeanVillage) => {
@@ -275,6 +285,11 @@ function VillageMeetings() {
       toast.error(t('common.invalid_payment_url'));
       return;
     }
+    const parsedGoal = form.fund_goal.trim() === '' ? null : Number(form.fund_goal);
+    if (parsedGoal !== null && (!Number.isFinite(parsedGoal) || parsedGoal < 0)) {
+      toast.error(t('meetings.save_error'));
+      return;
+    }
     setSubmitting(true);
 
     const data = {
@@ -282,18 +297,18 @@ function VillageMeetings() {
       village_crh: form.village_crh || form.village,
       village_id: form.village_id,
       organizer: form.organizer || t('meetings.organizer_default'),
-      location: form.location || undefined,
+      location: form.location.trim() || null,
       meeting_date: form.meeting_date,
-      description: form.description || undefined,
-      organizer_phone: form.organizer_phone || undefined,
-      fund_purpose: form.fund_purpose || undefined,
-      fund_goal: form.fund_goal ? +form.fund_goal : undefined,
-      fund_cloudtips_url: normalizePaymentUrl(form.fund_cloudtips_url),
+      description: form.description.trim() || null,
+      organizer_phone: form.organizer_phone.trim() || null,
+      fund_purpose: form.fund_purpose.trim() || null,
+      fund_goal: parsedGoal,
+      fund_cloudtips_url: normalizePaymentUrl(form.fund_cloudtips_url) || null,
       status: 'upcoming',
     };
 
     const result = editingId
-      ? await updateMeeting(editingId, data as any)
+      ? await updateMeeting(editingId, data)
       : await addMeeting(data as any, user.id);
 
     if (result?.error) {
@@ -302,7 +317,9 @@ function VillageMeetings() {
       return;
     }
 
-    if (!editingId) {
+    if (editingId) {
+      toast.success(t('meetings.saved'));
+    } else {
       reachGoal('meeting_created');
     }
 
@@ -342,7 +359,7 @@ function VillageMeetings() {
           <div className="flex items-start justify-between mb-1.5 gap-2">
             <h3 className="font-semibold text-gray-800 flex-1 min-w-0">{title}</h3>
             <span className="bg-amber-100 text-amber-700 text-xs font-medium px-2 py-1 rounded whitespace-nowrap flex-shrink-0">
-              {format(new Date(m.meeting_date), 'd MMMM', { locale: dateLocale })}
+              {format(parseDateOnly(m.meeting_date), 'd MMMM', { locale: dateLocale })}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
@@ -650,6 +667,7 @@ function VillageMeetings() {
               setSelectedMapVillageId(v.id);
               reachGoal('village_map_selected', { village_id: v.id });
             }}
+            onSelectDistrict={setSelectedDistrict}
             onFilterMeetings={(v) => setVillageFilter(v.id)}
             onCreateMeeting={handleCreateForVillage}
             onSetHomeVillage={(v) =>

@@ -3,6 +3,7 @@ import {
   fetchPublicMeeting,
   fetchPublicRitual,
   fetchPublicYardym,
+  isValidRitualId,
   isValidUuid,
 } from './_lib/supabasePublic.js'
 import {
@@ -10,6 +11,7 @@ import {
   MASTER_CATEGORY_LABELS,
   SECTION_OG_META,
   SITE_ORIGIN,
+  STATIC_RITUALS_META,
   YARDYM_CATEGORY_LABELS,
 } from './_lib/sectionsMeta.js'
 
@@ -121,9 +123,9 @@ export default async function handler(req, res) {
         const dateLabel = formatShortRuDate(meeting.meeting_date)
         const timeLabel = meeting.meeting_time ? ` в ${String(meeting.meeting_time).slice(0, 5)}` : ''
         const verifiedNote = meeting.fund_verified
-          ? ' · Проверенный сбор'
+          ? 'Проверенный сбор'
           : meeting.organizer_verified
-            ? ' · Проверенный организатор'
+            ? 'Проверенный организатор'
             : ''
         const descParts = [
           dateLabel ? `Дата: ${dateLabel}${timeLabel}` : '',
@@ -175,7 +177,7 @@ export default async function handler(req, res) {
       if (reqRow) {
         const prefix = reqRow.urgency === 'urgent' ? 'СРОЧНО: ' : ''
         const cat = YARDYM_CATEGORY_LABELS[reqRow.type] || 'Взаимопомощь'
-        const verifiedNote = reqRow.fund_verified ? ' · Проверенный сбор' : ''
+        const verifiedNote = reqRow.fund_verified ? 'Проверенный сбор' : ''
         const canonicalUrl = `${SITE_ORIGIN}/yardym/${reqRow.id}`
         const ogImage = `${SITE_ORIGIN}/api/og?type=yardym&id=${encodeURIComponent(reqRow.id)}`
 
@@ -205,7 +207,16 @@ export default async function handler(req, res) {
         }
       }
     } else if (type === 'ritual') {
-      const ritual = safeId ? await fetchPublicRitual(safeId) : null
+      const ritualId = isValidRitualId(id) ? id : ''
+      const dbRitual = ritualId ? await fetchPublicRitual(ritualId) : null
+      const staticRitual = ritualId ? STATIC_RITUALS_META[ritualId] ?? null : null
+      const ritual = dbRitual || (staticRitual ? {
+        id: staticRitual.id,
+        title: staticRitual.title,
+        title_crh: staticRitual.titleCrh,
+        subtitle: staticRitual.subtitle,
+        subtitle_crh: staticRitual.subtitleCrh,
+      } : null)
       if (ritual) {
         const canonicalUrl = `${SITE_ORIGIN}/rituals/${ritual.id}`
         meta = {
@@ -237,9 +248,9 @@ export default async function handler(req, res) {
       const master = safeId ? await fetchPublicMaster(safeId) : null
       if (master) {
         const catLabel = MASTER_CATEGORY_LABELS[master.category] || 'Мастер сообщества'
-        const verifiedNote = master.is_verified ? ' · Проверенный мастер' : ''
-        const halalNote = master.halal_verified ? ' · Халяль' : ''
-        const priceNote = master.price_hint ? ` · ${master.price_hint}` : ''
+        const verifiedNote = master.is_verified ? 'Проверенный мастер' : ''
+        const halalNote = master.halal_verified ? 'Халяль' : ''
+        const priceNote = master.price_hint ? String(master.price_hint).trim() : ''
         const canonicalUrl = `${SITE_ORIGIN}/masters/${master.id}`
         const ogImage = `${SITE_ORIGIN}/api/og?type=master&id=${encodeURIComponent(master.id)}`
         const ratingCount = Number(master.reviews_count ?? 0)
@@ -247,7 +258,7 @@ export default async function handler(req, res) {
 
         meta = {
           title: `${master.title} — ${master.city} | Мастера · ORAZA`,
-          description: [catLabel, master.city, master.description, `${verifiedNote}${halalNote}${priceNote}`]
+          description: [catLabel, master.city, master.description, verifiedNote, halalNote, priceNote]
             .filter(Boolean)
             .join(' · '),
           canonicalUrl,

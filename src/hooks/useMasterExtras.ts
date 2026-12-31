@@ -15,7 +15,9 @@ const ADMIN_MASTERS_KEY = 'community_masters_admin'
 
 async function invalidateMasterAndPhotoCaches(masterId: string, authorId?: string | null) {
   await mutate(`master_photos_${masterId}`)
+  await mutate(`community_master_${masterId}`)
   await mutate((key) => typeof key === 'string' && key.startsWith('master_photos_batch_'))
+  await mutate((key) => typeof key === 'string' && key.startsWith('community_masters_mine_'))
   await mutate(APPROVED_MASTERS_KEY)
   await mutate(ADMIN_MASTERS_KEY)
   if (authorId) {
@@ -25,6 +27,8 @@ async function invalidateMasterAndPhotoCaches(masterId: string, authorId?: strin
 
 async function invalidateMasterAndReviewCaches(masterId: string) {
   await mutate(`master_reviews_${masterId}`)
+  await mutate(`community_master_${masterId}`)
+  await mutate((key) => typeof key === 'string' && key.startsWith('community_masters_mine_'))
   await mutate(ADMIN_MASTER_REVIEWS_SWR_KEY)
   await mutate(APPROVED_MASTERS_KEY)
   await mutate(ADMIN_MASTERS_KEY)
@@ -132,7 +136,10 @@ export function useMasterPhotos(masterId?: string | null) {
         .eq('master_id', masterId!)
         .order('sort_order', { ascending: true })
         .order('created_at', { ascending: true })
-      if (error) return []
+      if (error) {
+        console.error('Error loading master photos:', error)
+        throw error
+      }
       return (data as MasterPortfolioPhotoRow[]) ?? []
     },
     { revalidateOnFocus: false }
@@ -157,7 +164,11 @@ export function useBatchMasterPhotos(masterIds: string[]) {
         .in('master_id', uniqueSorted)
         .order('sort_order', { ascending: true })
         .order('created_at', { ascending: true })
-      if (error || !data) return {}
+      if (error) {
+        console.error('Error loading batch master photos:', error)
+        throw error
+      }
+      if (!data) return {}
 
       const grouped: Record<string, MasterPortfolioPhotoRow[]> = {}
       for (const row of data as MasterPortfolioPhotoRow[]) {
@@ -277,7 +288,10 @@ export function useMasterReviews(masterId?: string | null) {
         .select('*, author:profiles!master_reviews_author_id_fkey(name, avatar_url)')
         .eq('master_id', masterId!)
         .order('created_at', { ascending: false })
-      if (error) return []
+      if (error) {
+        console.error('Error loading master reviews:', error)
+        throw error
+      }
       return (data as MasterReviewRow[]) ?? []
     },
     { revalidateOnFocus: false }

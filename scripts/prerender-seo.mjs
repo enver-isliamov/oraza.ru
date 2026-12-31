@@ -1,8 +1,9 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CRIMEAN_CITIES } from '../api/_lib/prayerCalc.js'
-import { SECTION_OG_META, SITE_ORIGIN } from '../api/_lib/sectionsMeta.js'
+import { SECTION_OG_META, SITE_ORIGIN, STATIC_RITUALS_META } from '../api/_lib/sectionsMeta.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -228,6 +229,39 @@ const routes = [
       }
     }
   ),
+  ...Object.values(STATIC_RITUALS_META).map((ritual) => {
+    const p = `/rituals/${ritual.id}`
+    const title = `${ritual.title} (${ritual.titleCrh}) — Обрядовый гид | ORAZA`
+    const description = `${ritual.subtitle}. Пошаговое руководство, чек-лист подготовки и дуа с переводом.`
+    return {
+      path: p,
+      title,
+      description,
+      ogImage: `${SITE_ORIGIN}/api/og?type=default&section=rituals`,
+      noscriptTitle: `${ritual.title} — ${ritual.titleCrh}`,
+      noscriptBody: description,
+      jsonLd: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'Article',
+          headline: ritual.title,
+          alternativeHeadline: ritual.titleCrh,
+          description,
+          url: `${SITE_ORIGIN}${p}`,
+          publisher: { '@type': 'Organization', name: 'ORAZA', url: SITE_ORIGIN },
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'ORAZA', item: `${SITE_ORIGIN}/` },
+            { '@type': 'ListItem', position: 2, name: 'Обрядовый гид', item: `${SITE_ORIGIN}/rituals` },
+            { '@type': 'ListItem', position: 3, name: ritual.title, item: `${SITE_ORIGIN}${p}` },
+          ],
+        },
+      ],
+    }
+  }),
 ]
 
 for (const route of routes) {
@@ -238,6 +272,21 @@ for (const route of routes) {
       : path.join(DIST, route.path.replace(/^\/+/, ''), 'index.html')
   fs.mkdirSync(path.dirname(outFile), { recursive: true })
   fs.writeFileSync(outFile, html, 'utf8')
+}
+
+// Keep Workbox precache revision for index.html aligned with the prerendered dist/index.html
+const swPath = path.join(DIST, 'sw.js')
+if (fs.existsSync(swPath) && fs.existsSync(BASE_HTML_PATH)) {
+  const indexHash = crypto.createHash('md5').update(fs.readFileSync(BASE_HTML_PATH)).digest('hex')
+  const swSrc = fs.readFileSync(swPath, 'utf8')
+  const updatedSw = swSrc.replace(
+    /(url:\s*["']index\.html["']\s*,\s*revision:\s*["'])[^"']*(["'])/,
+    `$1${indexHash}$2`
+  )
+  if (updatedSw !== swSrc) {
+    fs.writeFileSync(swPath, updatedSw, 'utf8')
+    console.log(`Updated dist/sw.js index.html precache revision to ${indexHash}`)
+  }
 }
 
 console.log(`Prerendered ${routes.length} SEO HTML pages into dist/`)

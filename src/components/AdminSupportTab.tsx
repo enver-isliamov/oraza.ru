@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { mutate } from 'swr'
 import { Plus, Save, Edit, Trash2, ExternalLink, FileText, Eye, EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabase'
@@ -8,6 +9,7 @@ import {
   useSupportConfig,
   useSupportReports,
   useActivePatronsCount,
+  SUPPORT_REPORTS_PUBLIC_SWR_KEY,
   SupportConfig,
   SupportBudgetItem,
   SupportReport,
@@ -64,26 +66,34 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
   const { count: dbPatronsCount } = useActivePatronsCount()
 
   const [form, setForm] = useState<SupportConfig>(config)
+  const [configDirty, setConfigDirty] = useState(false)
   const [savingConfig, setSavingConfig] = useState(false)
   const [reportDraft, setReportDraft] = useState<ReportDraft | null>(null)
   const [savingReport, setSavingReport] = useState(false)
   const [deletingReportId, setDeletingReportId] = useState<string | null>(null)
 
   useEffect(() => {
-    setForm(config)
-  }, [config])
+    if (!configDirty) {
+      setForm(config)
+    }
+  }, [config, configDirty])
+
+  const updateForm = (updater: (prev: SupportConfig) => SupportConfig) => {
+    setConfigDirty(true)
+    setForm(updater)
+  }
 
   const budgetSum = form.budgetItems.reduce((sum, item) => sum + (Number.isFinite(item.amountRub) ? item.amountRub : 0), 0)
 
   const handleBudgetItemChange = (index: number, patch: Partial<SupportBudgetItem>) => {
-    setForm((prev) => ({
+    updateForm((prev) => ({
       ...prev,
       budgetItems: prev.budgetItems.map((item, idx) => (idx === index ? { ...item, ...patch } : item)),
     }))
   }
 
   const handleAddBudgetItem = () => {
-    setForm((prev) => ({
+    updateForm((prev) => ({
       ...prev,
       budgetItems: [
         ...prev.budgetItems,
@@ -93,7 +103,7 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
   }
 
   const handleRemoveBudgetItem = (index: number) => {
-    setForm((prev) => ({
+    updateForm((prev) => ({
       ...prev,
       budgetItems: prev.budgetItems.filter((_, idx) => idx !== index),
     }))
@@ -124,24 +134,30 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
     }
 
     setSavingConfig(true)
-    const { error } = await saveSupportConfig(
-      {
-        ...form,
-        oneTimeUrl: normalizeSupportUrl(form.oneTimeUrl) ?? form.oneTimeUrl.trim(),
-        recurringUrl: normalizeSupportUrl(form.recurringUrl) ?? '',
-        diasporaUrl: normalizeSupportUrl(form.diasporaUrl) ?? '',
-        budgetItems: cleanedItems,
-      },
-      userId
-    )
-    setSavingConfig(false)
+    try {
+      const { error } = await saveSupportConfig(
+        {
+          ...form,
+          oneTimeUrl: normalizeSupportUrl(form.oneTimeUrl) ?? form.oneTimeUrl.trim(),
+          recurringUrl: normalizeSupportUrl(form.recurringUrl) ?? '',
+          diasporaUrl: normalizeSupportUrl(form.diasporaUrl) ?? '',
+          budgetItems: cleanedItems,
+        },
+        userId
+      )
 
-    if (error) {
+      if (error) {
+        toast.error('Не удалось сохранить настройки поддержки')
+        return
+      }
+      setConfigDirty(false)
+      await logAudit('update', 'app_settings', 'support_config')
+      toast.success(t('admin.support_saved'))
+    } catch {
       toast.error('Не удалось сохранить настройки поддержки')
-      return
+    } finally {
+      setSavingConfig(false)
     }
-    await logAudit('update', 'app_settings', 'support_config')
-    toast.success(t('admin.support_saved'))
   }
 
   const openEditReport = (report: SupportReport) => {
@@ -221,6 +237,7 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
         if (data?.id) await logAudit('create', 'support_reports', String(data.id))
       }
       await revalidateReports()
+      await mutate(SUPPORT_REPORTS_PUBLIC_SWR_KEY)
       setReportDraft(null)
       toast.success(t('admin.support_report_saved'))
     } catch (err) {
@@ -244,6 +261,7 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
       if (error) throw error
       await logAudit('delete', 'support_reports', report.id)
       await revalidateReports()
+      await mutate(SUPPORT_REPORTS_PUBLIC_SWR_KEY)
       toast.success(t('admin.success_delete'))
     } catch {
       toast.error(t('admin.error_delete'))
@@ -270,7 +288,7 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
               type="number"
               min={1}
               value={form.monthlyGoalRub}
-              onChange={(e) => setForm((v) => ({ ...v, monthlyGoalRub: Math.max(0, Number(e.target.value) || 0) }))}
+              onChange={(e) => updateForm((v) => ({ ...v, monthlyGoalRub: Math.max(0, Number(e.target.value) || 0) }))}
               className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
             />
           </div>
@@ -280,7 +298,7 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
               type="number"
               min={0}
               value={form.currentMonthRub}
-              onChange={(e) => setForm((v) => ({ ...v, currentMonthRub: Math.max(0, Number(e.target.value) || 0) }))}
+              onChange={(e) => updateForm((v) => ({ ...v, currentMonthRub: Math.max(0, Number(e.target.value) || 0) }))}
               className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
             />
           </div>
@@ -289,7 +307,7 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
             <input
               type="text"
               value={form.currentMonthLabel}
-              onChange={(e) => setForm((v) => ({ ...v, currentMonthLabel: e.target.value }))}
+              onChange={(e) => updateForm((v) => ({ ...v, currentMonthLabel: e.target.value }))}
               placeholder="Декабрь 2026"
               className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
             />
@@ -300,7 +318,7 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
               type="number"
               min={0}
               value={form.activePatronsCount}
-              onChange={(e) => setForm((v) => ({ ...v, activePatronsCount: Math.max(0, Number(e.target.value) || 0) }))}
+              onChange={(e) => updateForm((v) => ({ ...v, activePatronsCount: Math.max(0, Number(e.target.value) || 0) }))}
               className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
             />
           </div>
@@ -312,7 +330,7 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
             <input
               type="url"
               value={form.oneTimeUrl}
-              onChange={(e) => setForm((v) => ({ ...v, oneTimeUrl: e.target.value }))}
+              onChange={(e) => updateForm((v) => ({ ...v, oneTimeUrl: e.target.value }))}
               placeholder="https://pay.cloudtips.ru/p/..."
               className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
             />
@@ -322,7 +340,7 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
             <input
               type="url"
               value={form.recurringUrl}
-              onChange={(e) => setForm((v) => ({ ...v, recurringUrl: e.target.value }))}
+              onChange={(e) => updateForm((v) => ({ ...v, recurringUrl: e.target.value }))}
               placeholder="https://yookassa.ru/... или https://boosty.to/..."
               className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
             />
@@ -332,7 +350,7 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
             <input
               type="url"
               value={form.diasporaUrl}
-              onChange={(e) => setForm((v) => ({ ...v, diasporaUrl: e.target.value }))}
+              onChange={(e) => updateForm((v) => ({ ...v, diasporaUrl: e.target.value }))}
               placeholder="https://buymeacoffee.com/... или https://ko-fi.com/..."
               className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
             />
@@ -604,7 +622,7 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
                   </button>
                 </div>
                 {reportDraft.breakdown.map((entry, idx) => (
-                  <div key={idx} className="grid grid-cols-[1fr_90px_auto] gap-2 items-center">
+                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_90px_auto] gap-2 items-center">
                     <input
                       type="text"
                       value={entry.label}
@@ -615,6 +633,18 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
                         })
                       }
                       placeholder="Статья расхода"
+                      className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={entry.label_crh ?? ''}
+                      onChange={(e) =>
+                        setReportDraft({
+                          ...reportDraft,
+                          breakdown: reportDraft.breakdown.map((b, i) => (i === idx ? { ...b, label_crh: e.target.value } : b)),
+                        })
+                      }
+                      placeholder="Статья расхода (CRH, опц.)"
                       className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs"
                     />
                     <input

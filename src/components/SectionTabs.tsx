@@ -17,7 +17,7 @@ export default function SectionTabs() {
   ];
 
   return (
-    <div className="bg-background border-b border-border overflow-x-auto no-scrollbar sticky top-0 z-40">
+    <div className="bg-background border-b border-border overflow-x-auto hide-scrollbar sticky top-[61px] z-30">
       <div className="flex px-4 min-w-max">
         {tabs.filter((tab) => tab.show).map((tab) => {
           const isActive = location.pathname === tab.path;

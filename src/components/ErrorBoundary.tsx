@@ -1,5 +1,6 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertCircle, RefreshCw, Home } from 'lucide-react';
+import i18n from '../i18n';
 
 interface Props {
   children: ReactNode;
@@ -36,13 +37,16 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public render() {
     if (this.state.hasError) {
-      let errorMessage = 'Произошла непредвиденная ошибка. Мы уже работаем над её исправлением.';
+      let errorMessage = i18n.t('error_boundary.default_message');
       
       try {
         if (this.state.error?.message) {
           const parsed = JSON.parse(this.state.error.message);
           if (parsed.error && parsed.operationType) {
-            errorMessage = `Ошибка при выполнении операции "${parsed.operationType}" в ${parsed.path || 'базе данных'}.`;
+            errorMessage = i18n.t('error_boundary.json_error', {
+              op: parsed.operationType,
+              path: parsed.path || 'DB',
+            });
           }
         }
       } catch {
@@ -58,7 +62,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <div className="w-16 h-16 bg-rose-100 rounded-full flex items-center justify-center mx-auto mb-6">
               <AlertCircle className="w-8 h-8 text-rose-600" />
             </div>
-            <h1 className="text-2xl font-bold text-gray-800 mb-2">Упс! Что-то пошло не так</h1>
+            <h1 className="text-2xl font-bold text-gray-800 mb-2">{i18n.t('error_boundary.title')}</h1>
             <p className="text-gray-600 mb-8">{errorMessage}</p>
             
             <div className="space-y-3">
@@ -67,20 +71,20 @@ export class ErrorBoundary extends Component<Props, State> {
                 className="w-full bg-emerald-500 text-white py-3 rounded-xl font-medium flex items-center justify-center gap-2 hover:bg-emerald-600 transition-colors"
               >
                 <RefreshCw className="w-5 h-5" />
-                Попробовать снова
+                {i18n.t('error_boundary.retry')}
               </button>
               <button
                 onClick={this.handleGoHome}
                 className="w-full bg-gray-100 text-gray-700 py-3 rounded-xl font-medium flex items-center justify-center gap-2 hover:bg-gray-200 transition-colors"
               >
                 <Home className="w-5 h-5" />
-                На главную
+                {i18n.t('error_boundary.go_home')}
               </button>
             </div>
             
             <div className="mt-8 pt-6 border-t border-gray-100">
               <p className="text-xs text-gray-400">
-                Если ошибка повторяется, пожалуйста, свяжитесь с поддержкой.
+                {i18n.t('error_boundary.contact_support')}
               </p>
             </div>
           </div>

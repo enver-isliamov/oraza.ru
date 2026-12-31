@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { format } from 'date-fns'
@@ -43,27 +43,27 @@ export interface CommentsThreadProps {
   i18nPrefix?: 'yardym' | 'meetings'
 }
 
-function normalizeAuthor(raw: unknown): CommentAuthor | null {
+function normalizeAuthor(raw: unknown, fallbackName: string): CommentAuthor | null {
   if (!raw) return null
   const obj = Array.isArray(raw) ? raw[0] : raw
   if (!obj || typeof obj !== 'object') return null
   const rec = obj as Record<string, unknown>
   return {
-    name: typeof rec.name === 'string' && rec.name.trim() ? rec.name : 'Пользователь',
+    name: typeof rec.name === 'string' && rec.name.trim() ? rec.name : fallbackName,
     avatar_url: typeof rec.avatar_url === 'string' ? rec.avatar_url : null,
     role: typeof rec.role === 'string' ? rec.role : 'user',
     username: typeof rec.username === 'string' ? rec.username : null,
   }
 }
 
-function normalizeComment(row: Record<string, unknown>): ThreadComment {
+function normalizeComment(row: Record<string, unknown>, fallbackName: string): ThreadComment {
   return {
     id: String(row.id),
     author_id: String(row.author_id),
     parent_id: typeof row.parent_id === 'string' ? row.parent_id : null,
     content: String(row.content ?? ''),
     created_at: String(row.created_at),
-    author: normalizeAuthor(row.author),
+    author: normalizeAuthor(row.author, fallbackName),
   }
 }
 
@@ -71,18 +71,16 @@ export default function CommentsThread({
   table,
   foreignKey,
   targetId,
-  targetTitle,
-  targetAuthorId,
-  notificationLink,
-  notificationType,
   onReportComment,
   scrollContainerClassName = 'max-h-[420px] overflow-y-auto',
   i18nPrefix = 'yardym',
 }: CommentsThreadProps) {
   const { t } = useTranslation()
+  const instanceId = useId()
   const navigate = useNavigate()
   const { user } = useAuth()
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const fallbackUserName = t('common.user')
 
   const [comments, setComments] = useState<ThreadComment[]>([])
   const [loading, setLoading] = useState(false)
@@ -110,14 +108,14 @@ export default function CommentsThread({
         .order('created_at', { ascending: true })
 
       if (active && data && !error) {
-        setComments((data as unknown as Record<string, unknown>[]).map(normalizeComment))
+        setComments((data as unknown as Record<string, unknown>[]).map((r) => normalizeComment(r, fallbackUserName)))
       }
       if (active) setLoading(false)
     }
     fetchComments()
 
     const channel = supabase
-      .channel(`${table}_${targetId}`)
+      .channel(`${table}_${targetId}_${instanceId}`)
       .on(
         'postgres_changes',
         {
@@ -136,7 +134,7 @@ export default function CommentsThread({
             .maybeSingle()
 
           if (active && data && !error) {
-            const normalized = normalizeComment(data as unknown as Record<string, unknown>)
+            const normalized = normalizeComment(data as unknown as Record<string, unknown>, fallbackUserName)
             setComments((prev) =>
               prev.some((c) => c.id === normalized.id) ? prev : [...prev, normalized]
             )
@@ -149,7 +147,7 @@ export default function CommentsThread({
       active = false
       supabase.removeChannel(channel)
     }
-  }, [table, foreignKey, targetId, selectClause])
+  }, [table, foreignKey, targetId, selectClause, instanceId, fallbackUserName])
 
   useEffect(() => {
     const safeQuery = mentionSearch.replace(/[^\p{L}\p{N}_-]/gu, '')
@@ -249,49 +247,13 @@ export default function CommentsThread({
       if (error) {
         toast.error(t('common.error'))
       } else if (data) {
-        const normalized = normalizeComment(data as unknown as Record<string, unknown>)
+        const normalized = normalizeComment(data as unknown as Record<string, unknown>, fallbackUserName)
         setComments((prev) =>
           prev.some((c) => c.id === normalized.id) ? prev : [...prev, normalized]
         )
-        const sentReplyTo = replyTo
         setNewComment('')
         setReplyTo(null)
         setShowMentions(false)
-
-        if (!sentReplyTo && targetAuthorId && targetAuthorId !== user.id) {
-          await Promise.resolve(
-            supabase.from('user_notifications').insert({
-              user_id: targetAuthorId,
-              type: notificationType,
-              title: t(`${i18nPrefix}.new_comment_notification`),
-              body:
-                i18nPrefix === 'meetings'
-                  ? t('meetings.new_comment_body', { village: targetTitle })
-                  : `${t('yardym.new_comment_notification')}: "${targetTitle}"`,
-              link: notificationLink,
-            })
-          ).catch(() => {})
-        }
-
-        if (sentReplyTo) {
-          const parentComment = comments.find((c) => c.id === sentReplyTo)
-          if (parentComment && parentComment.author_id !== user.id) {
-            await Promise.resolve(
-              supabase.from('user_notifications').insert({
-                user_id: parentComment.author_id,
-                type: 'comment_reply',
-                title: t(`${i18nPrefix}.reply_notification`, {
-                  defaultValue: t('yardym.reply_notification_title'),
-                }),
-                body:
-                  i18nPrefix === 'meetings'
-                    ? t('meetings.reply_body', { village: targetTitle })
-                    : t('yardym.reply_notification_body', { title: targetTitle }),
-                link: notificationLink,
-              })
-            ).catch(() => {})
-          }
-        }
       }
     } finally {
       setSending(false)
@@ -376,7 +338,7 @@ export default function CommentsThread({
                               isOwn ? 'text-emerald-100' : 'text-emerald-600'
                             }`}
                           >
-                            {comment.author?.name || 'Пользователь'}
+                            {comment.author?.name || fallbackUserName}
                             {comment.author?.username && (
                               <span className="ml-1 font-normal opacity-75">
                                 @{comment.author.username}

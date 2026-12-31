@@ -10,7 +10,7 @@ import { useFeatureToggles } from '../hooks/useFeatureToggles'
 import {
   OBLIGATORY_PRAYER_KEYS,
   PrayerKey,
-  getHijriDate,
+  getHijriDateForDateKey,
   getNextPrayerInfo,
 } from '../lib/prayerEngine'
 import { format } from 'date-fns'
@@ -28,6 +28,12 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useSeoMeta } from '../hooks/useSeoMeta'
 import { STATIC_SEO_ROUTES } from '../lib/seo'
+
+function parseDateOnly(dateStr: string): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr)
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0)
+  return new Date(dateStr)
+}
 
 export default function Home() {
   const navigate = useNavigate()
@@ -55,8 +61,8 @@ export default function Home() {
   const upcomingMeeting = useMemo(() => meetings[0], [meetings])
   const attendeePreview = useMeetingAttendeePreview(upcomingMeeting?.id)
   const hijri = useMemo(
-    () => getHijriDate(todayDate, city.timeZone),
-    [todayDate, city.timeZone]
+    () => getHijriDateForDateKey(todayDateStr),
+    [todayDateStr]
   )
   const [activeNext, setActiveNext] = useState<{ nextKey: PrayerKey; isTomorrow: boolean }>(() => {
     const info = getNextPrayerInfo(todayPrayers, tomorrowPrayers, new Date())
@@ -95,8 +101,12 @@ export default function Home() {
         // User canceled native share sheet
       }
     } else {
-      navigator.clipboard.writeText(window.location.origin)
-      toast.success(t('home.share_alert'))
+      try {
+        await navigator.clipboard.writeText(window.location.origin)
+        toast.success(t('home.share_alert'))
+      } catch {
+        toast.error(t('common.error'))
+      }
     }
   }
 
@@ -204,7 +214,7 @@ export default function Home() {
       )}
 
       {/* Urgent help */}
-      {urgentHelp && (
+      {featureToggles.yardym && urgentHelp && (
         <div className="px-4 pt-6">
           <button onClick={() => navigate(`/yardym/${urgentHelp.id}`)} className="w-full bg-rose-50 border border-rose-100 rounded-2xl p-5 text-left touch-feedback shadow-sm hover:border-rose-200 transition-colors">
             <div className="flex items-center gap-2 mb-3">
@@ -226,7 +236,7 @@ export default function Home() {
       )}
 
       {/* Upcoming event */}
-      {upcomingEvents.length > 0 && (
+      {featureToggles.calendar && upcomingEvents.length > 0 && (
         <div className="px-4 pt-6">
           <div className="flex items-center justify-between mb-3 px-1">
             <span className="font-bold text-gray-900 text-lg">{t('home.upcoming_event')}</span>
@@ -235,7 +245,7 @@ export default function Home() {
             </button>
           </div>
           {upcomingEvents.map(event => {
-            const d = new Date(event.event_date)
+            const d = parseDateOnly(event.event_date)
             return (
               <button key={event.id} onClick={() => navigate('/ethno-calendar')}
                 className="w-full bg-white rounded-2xl p-4 shadow-sm border border-gray-100 text-left touch-feedback hover:border-emerald-100 transition-colors">
@@ -257,7 +267,7 @@ export default function Home() {
       )}
 
       {/* Upcoming meeting */}
-      {upcomingMeeting && (
+      {featureToggles.meetings && upcomingMeeting && (
         <div className="px-4 pt-6">
           <div className="flex items-center justify-between mb-3 px-1">
             <span className="font-bold text-gray-900 text-lg">{t('home.village_meetings')}</span>
@@ -286,7 +296,7 @@ export default function Home() {
                 )}
               </div>
               <div className="bg-amber-50 text-amber-700 text-[10px] font-bold px-2.5 py-1 rounded-full border border-amber-100 uppercase tracking-wider whitespace-nowrap ml-2">
-                {format(new Date(upcomingMeeting.meeting_date), 'd MMMM', { locale: dateLocale })}
+                {format(parseDateOnly(upcomingMeeting.meeting_date), 'd MMMM', { locale: dateLocale })}
               </div>
             </div>
             {upcomingMeeting.location && (

@@ -153,7 +153,7 @@ export default function RamadanPrintTable({ season, city }: RamadanPrintTablePro
       <div className="hidden print:block oraza-print-sheet">
         <div className="text-center pb-2 mb-2 border-b-2 border-emerald-700">
           <div className="text-lg font-bold text-emerald-900">
-            ORAZA.RU · {t('ramadan.title')} {season.gregorianYear} ({season.hijriYear} г.х.)
+            ORAZA.RU · {t('ramadan.title')} {season.gregorianYear} ({pickLocalizedText(`${season.hijriYear} г.х.`, `${season.hijriYear} h.`, i18n.language)})
           </div>
           <div className="text-sm font-semibold text-gray-800 mt-0.5">{cityDisplayName}</div>
           <div className="text-[10px] text-gray-600 mt-0.5">{t('ramadan.muftiate_note')} (qmdi.ru)</div>

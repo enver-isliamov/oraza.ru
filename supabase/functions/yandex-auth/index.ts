@@ -268,22 +268,41 @@ Deno.serve(async (req) => {
     return jsonResponse(req, { error: 'auth_link_failed' }, 500)
   }
 
-  // Best-effort non-destructive profile upsert (NEVER modifies role)
+  // Best-effort non-destructive profile upsert (NEVER modifies role or overwrites customized name/avatar)
   if (linkData.id) {
-    await fetch(`${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(linkData.id)}`, {
-      method: 'PATCH',
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
-      },
-      body: JSON.stringify({
-        name: fullName,
-        ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
-        provider: 'yandex',
-      }),
-    }).catch(() => undefined)
+    try {
+      const existingRes = await fetch(
+        `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(linkData.id)}&select=name,avatar_url`,
+        {
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            Accept: 'application/json',
+          },
+        }
+      )
+      const existingRows = existingRes.ok ? ((await existingRes.json()) as Array<{ name?: string | null; avatar_url?: string | null }>) : []
+      const existing = existingRows[0]
+      const patchBody: Record<string, string> = { provider: 'yandex' }
+      if (!existing?.name || !existing.name.trim()) {
+        patchBody.name = fullName
+      }
+      if (avatarUrl && (!existing?.avatar_url || !existing.avatar_url.trim())) {
+        patchBody.avatar_url = avatarUrl
+      }
+      await fetch(`${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(linkData.id)}`, {
+        method: 'PATCH',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify(patchBody),
+      }).catch(() => undefined)
+    } catch {
+      // ignore non-critical profile fill error
+    }
   }
 
   return jsonResponse(

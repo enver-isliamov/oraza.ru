@@ -19,13 +19,13 @@ export default function Sections() {
     },
     {
       icon: Calendar, bg: 'bg-emerald-100', color: 'text-emerald-600',
-      title: t('sections.ethno_calendar'), sub: t('sections.ethno_calendar_sub', 'Праздники и памятные даты'),
+      title: t('sections.ethno_calendar'), sub: t('sections.ethno_calendar_sub'),
       path: '/ethno-calendar',
       show: featureToggles.calendar
     },
     {
       icon: BookOpen, bg: 'bg-amber-100', color: 'text-amber-600',
-      title: t('sections.rituals'), sub: t('sections.rituals_sub', '12 обрядов, чек-листы и дуа'),
+      title: t('sections.rituals'), sub: t('sections.rituals_sub'),
       path: '/rituals',
       show: featureToggles.rituals
     },
@@ -37,17 +37,19 @@ export default function Sections() {
     },
     {
       icon: Bell, bg: 'bg-blue-100', color: 'text-blue-600',
-      title: t('sections.notifications'), sub: t('sections.notifications_sub', 'Встречи, отклики, обновления'),
+      title: t('sections.notifications'), sub: t('sections.notifications_sub'),
       path: '/notifications',
       show: true
     },
     {
       icon: Heart, bg: 'bg-rose-100', color: 'text-rose-600',
-      title: t('sections.support'), sub: t('sections.support_sub', 'Помочь развитию ORAZA'),
+      title: t('sections.support'), sub: t('sections.support_sub'),
       path: '/support',
       show: true
     },
   ]
+
+  const isStaff = profile?.role === 'admin' || profile?.role === 'moderator'
 
   return (
     <div className="animate-fade-in min-h-screen bg-gray-50">
@@ -59,18 +61,26 @@ export default function Sections() {
             <button onClick={() => navigate('/profile')} className="flex items-center gap-4 w-full text-left">
               <div className="w-14 h-14 bg-emerald-100 rounded-full flex items-center justify-center overflow-hidden flex-shrink-0">
                 {profile?.avatar_url
-                  ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" />
+                  ? <img src={profile.avatar_url} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                   : <User className="w-7 h-7 text-emerald-600" />
                 }
               </div>
               <div className="flex-1 min-w-0">
-                <p className="font-semibold text-gray-800 truncate">{profile?.name || t('common.user', 'Пользователь')}</p>
+                <p className="font-semibold text-gray-800 truncate">{profile?.name || t('common.user')}</p>
                 <p className="text-sm text-gray-400">{t('sections.open_profile')}</p>
               </div>
               <span className={`text-xs px-2 py-1 rounded-full flex-shrink-0 ${
-                profile?.role === 'admin' ? 'bg-purple-100 text-purple-700' : 'bg-emerald-100 text-emerald-700'
+                profile?.role === 'admin'
+                  ? 'bg-purple-100 text-purple-700'
+                  : profile?.role === 'moderator'
+                    ? 'bg-blue-100 text-blue-700'
+                    : 'bg-emerald-100 text-emerald-700'
               }`}>
-                {profile?.role === 'admin' ? t('sections.admin_label') : t('sections.member_label')}
+                {profile?.role === 'admin'
+                  ? t('sections.admin_label')
+                  : profile?.role === 'moderator'
+                    ? t('profile.role_moderator')
+                    : t('sections.member_label')}
               </span>
             </button>
           ) : (
@@ -80,7 +90,7 @@ export default function Sections() {
               </div>
               <div>
                 <p className="font-semibold text-gray-700">{t('sections.login_button')}</p>
-                <p className="text-sm text-gray-400">{t('sections.login_desc', 'Отмечай намазы, участвуй в встречах')}</p>
+                <p className="text-sm text-gray-400">{t('sections.login_desc')}</p>
               </div>
             </button>
           )}
@@ -100,13 +110,15 @@ export default function Sections() {
           ))}
         </div>
 
-        {/* Admin panel - only for admin */}
-        {profile?.role === 'admin' && (
+        {/* Admin panel - for admin and moderator */}
+        {isStaff && (
           <button onClick={() => navigate('/admin')}
             className="w-full bg-purple-500 text-white rounded-2xl p-4 flex items-center gap-3 hover:bg-purple-600 transition-colors touch-feedback">
             <Shield className="w-5 h-5" />
             <div className="text-left">
-              <p className="font-semibold">{t('sections.admin_panel')}</p>
+              <p className="font-semibold">
+                {profile?.role === 'admin' ? t('sections.admin_panel') : t('profile.moderator_panel')}
+              </p>
               <p className="text-xs text-purple-200">{t('sections.admin_desc')}</p>
             </div>
           </button>
