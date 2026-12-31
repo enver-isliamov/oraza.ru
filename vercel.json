@@ -1,12 +1,4 @@
 {
-  "redirects": [
-    {
-      "source": "/:path*",
-      "has": [{ "type": "host", "value": "www.oraza.ru" }],
-      "destination": "https://oraza.ru/:path*",
-      "permanent": true
-    }
-  ],
   "rewrites": [
     {
       "source": "/meetings/:id",

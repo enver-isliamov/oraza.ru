@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
+import { checkVillagesMetaParity } from './sync-villages-meta.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(__dirname, '..')
@@ -81,9 +82,10 @@ try {
     }
   }
 
-  // 3. Verify /api/og returns valid 1200x630 PNG across all 4 modes
+  // 3. Verify villagesMeta.js parity and /api/og valid 1200x630 PNG across all modes
   currentStep = '3/10'
-  console.log('[3/10] Verifying /api/og PNG generation (4 modes)...')
+  console.log('[3/10] Verifying villagesMeta.js parity and /api/og PNG generation...')
+  await checkVillagesMetaParity(REPO)
   const { renderOgCardPng } = await import(`file://${path.join(REPO, 'api/_lib/ogRenderer.js')}`)
   const ogHandler = (await import(`file://${path.join(REPO, 'api/og.js')}`)).default
   const makeMockRes = () => {
@@ -195,10 +197,22 @@ try {
     else process.env.VITE_SUPABASE_ANON_KEY = origKey
   }
 
-  // 5. Validate vercel.json anchored bot regexes
+  // 5. Validate vercel.json has no www/apex redirect loop and valid anchored bot regexes
   currentStep = '5/10'
-  console.log('[5/10] Validating vercel.json bot regexes...')
+  console.log('[5/10] Validating vercel.json (redirect loop & bot regexes)...')
   const vercel = JSON.parse(fs.readFileSync(path.join(REPO, 'vercel.json'), 'utf8'))
+  const destHostRe = /^(https?:\/\/)?(www\.)?oraza\.ru(\/|$|\?|:)/i
+  for (const rule of Array.isArray(vercel.redirects) ? vercel.redirects : []) {
+    const hasHosts = (Array.isArray(rule?.has) ? rule.has : [])
+      .filter((h) => h && h.type === 'host')
+      .map((h) => String(h.value || ''))
+    const involvesOraza = hasHosts.some((v) => /(?:^|\.|\\\.)(?:www\\?\.)?oraza\\?\.ru$/i.test(v)) || destHostRe.test(String(rule?.source || ''))
+    assert.equal(
+      involvesOraza && destHostRe.test(String(rule?.destination || '')),
+      false,
+      `Forbidden www/apex host redirect in vercel.json: ${JSON.stringify(rule)}`
+    )
+  }
   const bots = ['TelegramBot (like TwitterBot)', 'WhatsApp/2.23', 'vkShare; (http://vk.com)', 'facebookexternalhit/1.1', 'Mozilla/5.0 (compatible; Googlebot/2.1)', 'Mozilla/5.0 (compatible; YandexBot/3.0)', 'Discordbot/2.0', 'Viber/18.0', 'Twitterbot/1.0']
   const humans = ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Safari/604.1', 'Mozilla/5.0 (Linux; Android 14) Chrome/131.0.0.0 Mobile Safari/537.36', 'Mozilla/5.0 Firefox/133.0']
   const botRewrites = vercel.rewrites.filter((rw) => Array.isArray(rw.has) && rw.has.length > 0)

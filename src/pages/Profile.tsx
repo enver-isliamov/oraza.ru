@@ -717,6 +717,8 @@ function Profile() {
                   <a
                     href={`/api/og?type=village&id=${encodeURIComponent(linkedVillage.id)}&download=1`}
                     download={`oraza-village-${linkedVillage.id}.png`}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     onClick={() => reachGoal('village_card_shared', { village_id: linkedVillage.id, source: 'profile' })}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold hover:bg-emerald-100 transition-colors"
                   >
