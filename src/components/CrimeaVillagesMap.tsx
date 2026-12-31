@@ -1064,6 +1064,8 @@ export default function CrimeaVillagesMap({
               <a
                 href={`/api/og?type=village&id=${encodeURIComponent(selectedVillage.id)}&download=1`}
                 download={`oraza-village-${selectedVillage.id}.png`}
+                target="_blank"
+                rel="noopener noreferrer"
                 onClick={() => reachGoal('village_card_shared', { village_id: selectedVillage.id })}
                 className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white text-emerald-700 border border-emerald-200 text-xs font-semibold hover:bg-emerald-50 transition-colors"
               >
