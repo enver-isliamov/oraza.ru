@@ -23,6 +23,7 @@ export type ProfileBadge = {
   icon?: string
   desc?: string
   description?: string
+  count?: number
 }
 
 export type Profile = {
@@ -83,7 +84,8 @@ export type HelpRequestRow = {
 }
 
 export type ReportRow = {
-  id: string; reporter_id: string; target_type: 'help_request' | 'comment' | 'profile'
+  id: string; reporter_id: string
+  target_type: 'help_request' | 'comment' | 'profile' | 'village_data' | 'prayer_time'
   target_id: string; reason: string; description?: string
   status: 'pending' | 'reviewed' | 'dismissed'
   created_at: string
@@ -165,6 +167,7 @@ export type CommunityMasterRow = {
   halal_verified: boolean
   is_verified: boolean
   is_featured: boolean
+  is_founder?: boolean
   status: 'pending' | 'approved' | 'rejected'
   verification_note: string | null
   verified_by: string | null

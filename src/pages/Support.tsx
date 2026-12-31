@@ -21,7 +21,13 @@ import {
   Info,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { normalizeProofUrl, normalizeSupportUrl } from '../lib/urlValidation';
+import {
+  buildSupportPayUrl,
+  formatDonorCode,
+  isCloudTipsUrl,
+  normalizeProofUrl,
+  normalizeSupportUrl,
+} from '../lib/urlValidation';
 import { reachGoal } from '../lib/analytics';
 import { AppLanguage, normalizeAppLanguage, pickLocalizedText, toCrhScript } from '../lib/crhTranslit';
 import { formatLocalizedNumber } from '../lib/dateLocales';
@@ -32,7 +38,7 @@ import {
   useSupportConfig,
   useSupportReports,
   useActivePatronsCount,
-  useOwnPatronMembership,
+  useOwnSupportStats,
 } from '../hooks/useSupportConfig';
 
 function getSafeTelegramChannelUrl(raw?: string): string | null {
@@ -93,11 +99,12 @@ function Support() {
   const { config, loading: configLoading } = useSupportConfig();
   const { reports, loading: reportsLoading } = useSupportReports(false);
   const { count: dbPatronsCount } = useActivePatronsCount();
-  const { membership: patronMembership, toggleBadgeVisibility } = useOwnPatronMembership(user?.id);
+  const { stats: supportStats, toggleBadgeVisibility } = useOwnSupportStats(user?.id);
 
   const [mode, setMode] = useState<'once' | 'monthly'>('once');
   const [selectedAmount, setSelectedAmount] = useState<number | 'custom'>(300);
   const [copied, setCopied] = useState(false);
+  const [donorCodeCopied, setDonorCodeCopied] = useState(false);
   const [expandedReportId, setExpandedReportId] = useState<string | null>(null);
   const [savingBadge, setSavingBadge] = useState(false);
 
@@ -110,6 +117,12 @@ function Support() {
   const activeChannel: 'one_time' | 'recurring' =
     mode === 'monthly' && safeRecurringUrl ? 'recurring' : 'one_time';
   const showRecurringPendingNote = mode === 'monthly' && !safeRecurringUrl;
+  const donorCode = supportStats.donor_code || formatDonorCode(user?.id);
+  const isCloudTips = isCloudTipsUrl(activePayUrl);
+  const checkoutPayUrl = buildSupportPayUrl(activePayUrl, {
+    amountRub: selectedAmount === 'custom' ? null : selectedAmount,
+    invoiceId: donorCode,
+  });
 
   const progressPercent =
     config.monthlyGoalRub > 0
@@ -136,7 +149,7 @@ function Support() {
       amount: selectedAmount === 'custom' ? 0 : selectedAmount,
       channel: activeChannel,
     });
-    window.open(activePayUrl, '_blank', 'noopener,noreferrer');
+    window.open(checkoutPayUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleDiasporaClick = () => {
@@ -150,11 +163,24 @@ function Support() {
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(activePayUrl);
+      await navigator.clipboard.writeText(checkoutPayUrl);
       reachGoal('support_copy_link');
       setCopied(true);
       toast.success(t('support.link_copied'));
       setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error(t('support.copy_error'));
+    }
+  };
+
+  const handleCopyDonorCode = async () => {
+    if (!donorCode) return;
+    try {
+      await navigator.clipboard.writeText(donorCode);
+      reachGoal('support_donor_code_copied');
+      setDonorCodeCopied(true);
+      toast.success(t('support.donor_code_copied'));
+      setTimeout(() => setDonorCodeCopied(false), 2000);
     } catch {
       toast.error(t('support.copy_error'));
     }
@@ -183,8 +209,8 @@ function Support() {
   };
 
   const handleToggleBadge = async () => {
-    if (!patronMembership || savingBadge) return;
-    const nextVisible = !patronMembership.show_badge;
+    if (!user || savingBadge) return;
+    const nextVisible = !supportStats.show_badge;
     setSavingBadge(true);
     const { error } = await toggleBadgeVisibility(nextVisible);
     setSavingBadge(false);
@@ -240,8 +266,8 @@ function Support() {
           <div className="absolute -bottom-10 -right-10 w-40 h-40 bg-white/10 rounded-full blur-2xl" />
         </div>
 
-        {/* Active patron control card */}
-        {patronMembership?.is_active && (
+        {/* Active patron / confirmed donations control card */}
+        {(supportStats.is_patron || supportStats.confirmed_count > 0) && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 shadow-sm">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 bg-amber-100 rounded-xl flex items-center justify-center flex-shrink-0">
@@ -250,9 +276,14 @@ function Support() {
               <div className="flex-1 min-w-0">
                 <h3 className="font-semibold text-amber-950 text-sm">{t('support.patron_active_title')}</h3>
                 <p className="text-xs text-amber-800 mt-0.5">{t('support.patron_active_desc')}</p>
-                {patronMembership.tier_rub && (
+                {supportStats.confirmed_count > 0 && (
+                  <p className="text-xs font-semibold text-emerald-800 mt-1">
+                    {t('support.confirmed_donations_label', { count: supportStats.confirmed_count })}
+                  </p>
+                )}
+                {supportStats.tier_rub && (
                   <p className="text-xs font-medium text-amber-900 mt-1">
-                    {t('profile.patron_tier_label', { amount: formatRub(patronMembership.tier_rub, appLang) })}
+                    {t('profile.patron_tier_label', { amount: formatRub(supportStats.tier_rub, appLang) })}
                   </p>
                 )}
               </div>
@@ -260,7 +291,7 @@ function Support() {
             <div className="mt-3 pt-3 border-t border-amber-200/70 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-sm font-medium text-amber-950">
-                  {patronMembership.show_badge ? (
+                  {supportStats.show_badge ? (
                     <Eye className="w-4 h-4 text-amber-700 flex-shrink-0" />
                   ) : (
                     <EyeOff className="w-4 h-4 text-amber-700 flex-shrink-0" />
@@ -272,16 +303,16 @@ function Support() {
               <button
                 type="button"
                 role="switch"
-                aria-checked={patronMembership.show_badge}
+                aria-checked={supportStats.show_badge}
                 onClick={handleToggleBadge}
                 disabled={savingBadge}
                 className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
-                  patronMembership.show_badge ? 'bg-emerald-600' : 'bg-amber-300'
+                  supportStats.show_badge ? 'bg-emerald-600' : 'bg-amber-300'
                 }`}
               >
                 <span
                   className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    patronMembership.show_badge ? 'translate-x-6' : 'translate-x-1'
+                    supportStats.show_badge ? 'translate-x-6' : 'translate-x-1'
                   }`}
                 />
               </button>
@@ -448,7 +479,9 @@ function Support() {
           <p className="text-xs text-gray-500">
             {selectedAmount === 'custom'
               ? t('support.amount_custom_hint')
-              : t('support.amount_hint', { amount: formatRub(selectedAmount, appLang) })}
+              : isCloudTips
+                ? t('support.amount_hint_cloudtips', { amount: formatRub(selectedAmount, appLang) })
+                : t('support.amount_hint_external', { amount: formatRub(selectedAmount, appLang) })}
           </p>
 
           <div className="flex gap-2">
@@ -475,6 +508,36 @@ function Support() {
               )}
             </button>
           </div>
+
+          {user && donorCode && (
+            <div className="rounded-xl bg-gray-50 border border-gray-200 p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                    {t('support.donor_code_title')}
+                  </p>
+                  <p className="font-mono text-base font-bold text-gray-900 tracking-wide mt-0.5">
+                    {donorCode}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyDonorCode}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 transition-colors flex-shrink-0"
+                >
+                  {donorCodeCopied ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>{t('support.donor_code_copy')}</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-gray-600 leading-relaxed">
+                {t('support.donor_code_hint')}
+              </p>
+            </div>
+          )}
 
           <div className="flex items-start gap-2.5 pt-3 border-t border-gray-100 text-xs text-gray-500">
             <ShieldCheck className="w-4 h-4 text-emerald-600 mt-0.5 flex-shrink-0" />

@@ -108,6 +108,16 @@ function hasAnyQazaValue(counters: QazaCounters): boolean {
   return QAZA_KEYS.some((key) => counters[key] > 0)
 }
 
+interface UserQazaQueue {
+  latest: QazaCounters
+  committed: QazaCounters
+  dirty: boolean
+  inFlight: boolean
+  version: number
+  lastKey: QazaKey | null
+  timer: ReturnType<typeof setTimeout> | null
+}
+
 export function useRamadanTracker(userId: string | null, hijriYear: number) {
   const { t } = useTranslation()
   const syncedRef = useRef<string | null>(null)
@@ -292,31 +302,33 @@ export function useRamadanTracker(userId: string | null, hijriYear: number) {
   const logs: FastingLogsMap = userId ? remoteLogs ?? {} : localLogs
   const qaza: QazaCounters = userId ? remoteQaza ?? DEFAULT_QAZA_COUNTERS : localQaza
 
-  const qazaLatestRef = useRef<QazaCounters>(qaza)
-  const qazaCommittedRef = useRef<QazaCounters>(qaza)
-  const qazaDirtyRef = useRef(false)
-  const qazaFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const qazaInFlightRef = useRef(false)
-  const qazaVersionRef = useRef(0)
-  const qazaLastKeyRef = useRef<QazaKey | null>(null)
+  const qazaQueuesRef = useRef<Map<string, UserQazaQueue>>(new Map())
   const activeUserIdRef = useRef<string | null>(userId)
   activeUserIdRef.current = userId
 
-  if (!qazaDirtyRef.current && !qazaInFlightRef.current) {
-    qazaLatestRef.current = qaza
-    qazaCommittedRef.current = qaza
+  if (userId) {
+    const existingQueue = qazaQueuesRef.current.get(userId)
+    if (existingQueue && !existingQueue.dirty && !existingQueue.inFlight) {
+      existingQueue.latest = qaza
+      existingQueue.committed = qaza
+    }
   }
 
   const flushQaza = useCallback(
     async (targetUserId: string, targetSwrKey: string) => {
-      if (qazaInFlightRef.current || !qazaDirtyRef.current) return
-      qazaInFlightRef.current = true
+      const queue = qazaQueuesRef.current.get(targetUserId)
+      if (!queue || queue.inFlight || !queue.dirty) return
+      queue.inFlight = true
       try {
-        while (qazaDirtyRef.current) {
-          const versionToSend = qazaVersionRef.current
-          const payloadSnapshot: QazaCounters = { ...qazaLatestRef.current }
-          const keySnapshot = qazaLastKeyRef.current
-          qazaDirtyRef.current = false
+        while (queue.dirty) {
+          if (queue.timer) {
+            clearTimeout(queue.timer)
+            queue.timer = null
+          }
+          const versionToSend = queue.version
+          const payloadSnapshot: QazaCounters = { ...queue.latest }
+          const keySnapshot = queue.lastKey
+          queue.dirty = false
 
           const { error } = await supabase.from('qaza_counters').upsert(
             {
@@ -329,25 +341,31 @@ export function useRamadanTracker(userId: string | null, hijriYear: number) {
 
           const isSameUser = activeUserIdRef.current === targetUserId
           if (error) {
-            if (isSameUser && qazaVersionRef.current === versionToSend) {
-              qazaLatestRef.current = qazaCommittedRef.current
-              await mutate(targetSwrKey, qazaCommittedRef.current, false)
-              toast.error(t('common.error'))
-            } else if (isSameUser && !qazaDirtyRef.current) {
+            if (queue.dirty) {
+              continue
+            }
+            if (queue.version === versionToSend) {
+              queue.latest = queue.committed
+              await mutate(targetSwrKey, queue.committed, false)
+              if (isSameUser) {
+                toast.error(t('common.error'))
+              }
+            } else if (isSameUser) {
               toast.error(t('common.error'))
             }
             break
           }
 
-          if (isSameUser) {
-            qazaCommittedRef.current = payloadSnapshot
-          }
+          queue.committed = payloadSnapshot
           if (keySnapshot) {
             reachGoal('qaza_updated', { type: keySnapshot })
           }
         }
       } finally {
-        qazaInFlightRef.current = false
+        queue.inFlight = false
+        if (!queue.dirty && !queue.timer && activeUserIdRef.current !== targetUserId) {
+          qazaQueuesRef.current.delete(targetUserId)
+        }
       }
     },
     [t]
@@ -357,12 +375,18 @@ export function useRamadanTracker(userId: string | null, hijriYear: number) {
     const effectUserId = userId
     const effectSwrKey = qazaSwrKey
     return () => {
-      if (qazaFlushTimerRef.current) {
-        clearTimeout(qazaFlushTimerRef.current)
-        qazaFlushTimerRef.current = null
-        if (effectUserId && effectSwrKey && qazaDirtyRef.current) {
+      if (!effectUserId) return
+      const queue = qazaQueuesRef.current.get(effectUserId)
+      if (!queue) return
+      if (queue.timer) {
+        clearTimeout(queue.timer)
+        queue.timer = null
+        if (effectSwrKey && queue.dirty) {
           void flushQaza(effectUserId, effectSwrKey)
         }
+      }
+      if (!queue.dirty && !queue.inFlight && !queue.timer) {
+        qazaQueuesRef.current.delete(effectUserId)
       }
     }
   }, [userId, qazaSwrKey, flushQaza])
@@ -423,35 +447,50 @@ export function useRamadanTracker(userId: string | null, hijriYear: number) {
 
   const persistQaza = useCallback(
     (key: QazaKey, computeNextValue: (current: number) => number) => {
-      const base =
-        userId && (qazaDirtyRef.current || qazaInFlightRef.current)
-          ? qazaLatestRef.current
-          : qaza
-      const clamped = clampQaza(computeNextValue(base[key] ?? 0))
-      const next: QazaCounters = { ...base, [key]: clamped }
-      qazaLatestRef.current = next
-
-      if (!userId) {
+      if (!userId || !qazaSwrKey) {
+        const clamped = clampQaza(computeNextValue(qaza[key] ?? 0))
+        const next: QazaCounters = { ...qaza, [key]: clamped }
         setLocalQaza(next)
         writeLocalQaza(next)
         reachGoal('qaza_updated', { type: key })
         return
       }
 
-      if (!qazaDirtyRef.current && !qazaInFlightRef.current) {
-        qazaCommittedRef.current = qaza
+      const targetUserId = userId
+      const targetSwrKey = qazaSwrKey
+      const existingQueue = qazaQueuesRef.current.get(targetUserId)
+      const queue: UserQazaQueue = existingQueue ?? {
+        latest: qaza,
+        committed: qaza,
+        dirty: false,
+        inFlight: false,
+        version: 0,
+        lastKey: null,
+        timer: null,
       }
-      qazaDirtyRef.current = true
-      qazaVersionRef.current += 1
-      qazaLastKeyRef.current = key
-      void mutate(qazaSwrKey!, next, false)
+      if (!existingQueue) {
+        qazaQueuesRef.current.set(targetUserId, queue)
+      }
 
-      if (qazaFlushTimerRef.current) {
-        clearTimeout(qazaFlushTimerRef.current)
+      const base = queue.dirty || queue.inFlight ? queue.latest : qaza
+      const clamped = clampQaza(computeNextValue(base[key] ?? 0))
+      const next: QazaCounters = { ...base, [key]: clamped }
+
+      if (!queue.dirty && !queue.inFlight) {
+        queue.committed = qaza
       }
-      qazaFlushTimerRef.current = setTimeout(() => {
-        qazaFlushTimerRef.current = null
-        void flushQaza(userId, qazaSwrKey!)
+      queue.latest = next
+      queue.dirty = true
+      queue.version += 1
+      queue.lastKey = key
+      void mutate(targetSwrKey, next, false)
+
+      if (queue.timer) {
+        clearTimeout(queue.timer)
+      }
+      queue.timer = setTimeout(() => {
+        queue.timer = null
+        void flushQaza(targetUserId, targetSwrKey)
       }, 250)
     },
     [qaza, userId, qazaSwrKey, flushQaza]

@@ -587,7 +587,10 @@ export function renderOgCardPng(spec) {
       px += c.drawPill(px, 134, '✓ Проверен', [16, 185, 129], 0.34, [236, 253, 245], [110, 231, 183]) + 14
     }
     if (spec.halalVerified) {
-      c.drawPill(px, 134, 'Халяль', [217, 119, 6], 0.32, [254, 243, 199], [251, 191, 36])
+      px += c.drawPill(px, 134, 'Халяль', [217, 119, 6], 0.32, [254, 243, 199], [251, 191, 36]) + 14
+    }
+    if (spec.isFounder && px < WIDTH - 260) {
+      c.drawPill(px, 134, 'Основатель каталога', [180, 83, 9], 0.4, [254, 243, 199], [251, 191, 36])
     }
 
     const titleLines = c.wrapLines(spec.title || 'Мастер сообщества', 'bold50', WIDTH - 128, 2)
@@ -632,6 +635,45 @@ export function renderOgCardPng(spec) {
     }
 
     c.drawText('Проверенный каталог сообщества · oraza.ru/masters', 64, 578, 'reg26', [167, 243, 208], 0.85)
+    return c.toPng()
+  }
+
+  if (spec.type === 'village') {
+    let px = 64
+    px += c.drawPill(px, 134, 'КОЙДЕШЛЕР · 333 СЕЛА КРЫМА', [255, 255, 255], 0.14, [253, 230, 138], [251, 191, 36]) + 14
+    if (spec.districtName) {
+      c.drawPill(px, 134, spec.districtName, [6, 78, 59], 0.5, [236, 253, 245], [167, 243, 208])
+    }
+
+    c.drawText('Я ИЗ СЕЛА', 64, 236, 'bold30', [253, 230, 138], 0.95)
+
+    const villageTitle = spec.title || 'Крым'
+    const titleLines = c.wrapLines(villageTitle, 'bold50', WIDTH - 128, 2)
+    let ty = 304
+    for (const line of titleLines) {
+      c.drawText(line, 64, ty, 'bold50', [255, 255, 255], 1)
+      ty += 62
+    }
+
+    if (spec.subtitle) {
+      c.drawText(spec.subtitle, 64, Math.max(ty + 6, 368), 'reg26', [209, 250, 229], 0.95)
+    }
+
+    const cardY = 428
+    c.fillRoundRect(64, cardY, WIDTH - 128, 108, 22, [255, 255, 255], 0.12)
+    c.strokeRoundRect(64, cardY, WIDTH - 128, 108, 22, 1.5, [167, 243, 208], 0.35)
+
+    const countVal = Number(spec.membersCount ?? 0)
+    const headline = countVal > 0
+      ? `Земляков на ORAZA: ${countVal}`
+      : 'Отметь своё родное село на карте'
+    const subline = countVal > 0
+      ? 'Присоединяйтесь к встречам односельчан и проверяйте карту Крыма'
+      : 'Найдите историческое название и соберите земляков рядом'
+    c.drawText(headline, 96, cardY + 46, 'bold30', [255, 255, 255], 1)
+    c.drawText(subline, 96, cardY + 86, 'reg26', [209, 250, 229], 0.92)
+
+    c.drawText('Карта сёл Крыма с историческими названиями · oraza.ru/village-meetings', 64, 582, 'reg26', [167, 243, 208], 0.85)
     return c.toPng()
   }
 
