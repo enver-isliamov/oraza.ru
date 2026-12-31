@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, X, ShieldCheck, Sparkles, Star, Trash2, MapPin, MessageSquare, Store } from 'lucide-react'
+import { Award, Check, X, ShieldCheck, Sparkles, Star, Trash2, MapPin, MessageSquare, Store } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   MASTER_CATEGORIES,
@@ -53,6 +53,7 @@ export default function AdminMastersTab() {
       is_verified: boolean
       halal_verified: boolean
       is_featured: boolean
+      is_founder: boolean
     }>
   ) => {
     setBusyId(m.id)
@@ -63,6 +64,7 @@ export default function AdminMastersTab() {
         is_verified: patch.is_verified ?? m.is_verified,
         halal_verified: patch.halal_verified ?? m.halal_verified,
         is_featured: patch.is_featured ?? m.is_featured,
+        is_founder: patch.is_founder ?? Boolean(m.is_founder),
         note: notes[m.id] ?? m.verification_note ?? '',
       })
       if (error) toast.error(error.message)
@@ -313,6 +315,19 @@ export default function AdminMastersTab() {
                           >
                             <Star className="w-3.5 h-3.5" />
                             {t('masters.admin_featured')}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => runModeration(m, { is_founder: !m.is_founder })}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                              m.is_founder
+                                ? 'bg-amber-50 text-amber-800 border-amber-300'
+                                : 'bg-gray-50 text-gray-600 border-gray-200'
+                            }`}
+                          >
+                            <Award className="w-3.5 h-3.5" />
+                            {t('masters.admin_founder')}
                           </button>
                         </>
                       )}

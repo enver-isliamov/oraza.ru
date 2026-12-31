@@ -396,3 +396,175 @@ export function useOwnPatronMembership(userId?: string | null) {
     revalidate,
   }
 }
+
+export type OwnSupportStats = {
+  confirmed_count: number
+  is_patron: boolean
+  show_badge: boolean
+  tier_rub: number | null
+  donor_code: string
+}
+
+export type SupportDonationProvider = 'cloudtips' | 'yookassa' | 'cloudpayments' | 'sbp' | 'manual'
+
+export type SupportDonationRow = {
+  id: string
+  user_id: string | null
+  provider: SupportDonationProvider
+  provider_tx_id: string
+  donor_code: string | null
+  amount_rub: number
+  status: 'confirmed' | 'refunded'
+  donated_at: string
+  note: string | null
+  recorded_by: string | null
+  created_at: string
+}
+
+export type DonorLookupMatch = {
+  id: string
+  name: string | null
+  username: string | null
+  donor_code: string
+  confirmed_count: number
+}
+
+export const ADMIN_SUPPORT_DONATIONS_SWR_KEY = 'admin_support_donations'
+
+const EMPTY_SUPPORT_STATS: OwnSupportStats = {
+  confirmed_count: 0,
+  is_patron: false,
+  show_badge: true,
+  tier_rub: null,
+  donor_code: '',
+}
+
+async function fetchOwnSupportStats(userId: string): Promise<OwnSupportStats> {
+  try {
+    const { data, error } = await supabase.rpc('get_own_support_stats')
+    if (error || !data || typeof data !== 'object') {
+      return { ...EMPTY_SUPPORT_STATS }
+    }
+    const src = data as Record<string, unknown>
+    return {
+      confirmed_count: toNonNegativeInt(src.confirmed_count, 0, 1_000_000),
+      is_patron: Boolean(src.is_patron),
+      show_badge: src.show_badge === undefined ? true : Boolean(src.show_badge),
+      tier_rub: typeof src.tier_rub === 'number' && Number.isFinite(src.tier_rub) ? Math.round(src.tier_rub) : null,
+      donor_code: typeof src.donor_code === 'string' && src.donor_code.trim() ? src.donor_code.trim() : `ORAZA-${userId.replace(/-/g, '').slice(0, 6).toUpperCase()}`,
+    }
+  } catch {
+    return { ...EMPTY_SUPPORT_STATS }
+  }
+}
+
+export function useOwnSupportStats(userId?: string | null) {
+  const key = userId ? `own_support_stats_${userId}` : null
+  const { data, isLoading, mutate: revalidate } = useSWR<OwnSupportStats>(
+    key,
+    () => fetchOwnSupportStats(userId!),
+    { revalidateOnFocus: true }
+  )
+
+  const toggleBadgeVisibility = async (showBadge: boolean) => {
+    if (!userId || !key) return { error: new Error('Not authenticated') }
+    const previous = data ?? null
+    if (previous) {
+      await mutate(key, { ...previous, show_badge: showBadge }, false)
+    }
+
+    const { error } = await supabase.rpc('set_own_patron_badge_visibility', {
+      p_show_badge: showBadge,
+    })
+
+    if (error) {
+      await mutate(key, previous, false)
+      await revalidate()
+      return { error }
+    }
+
+    await revalidate()
+    await mutate(`patron_membership_${userId}`)
+    return { error: null }
+  }
+
+  return {
+    stats: data ?? EMPTY_SUPPORT_STATS,
+    loading: isLoading,
+    toggleBadgeVisibility,
+    revalidate,
+  }
+}
+
+export function useAdminSupportDonations(enabled: boolean) {
+  const { data, isLoading, error, mutate: revalidate } = useSWR<SupportDonationRow[]>(
+    enabled ? ADMIN_SUPPORT_DONATIONS_SWR_KEY : null,
+    async () => {
+      const { data: rows, error: fetchErr } = await supabase
+        .from('support_donations')
+        .select('*')
+        .order('donated_at', { ascending: false })
+        .limit(30)
+      if (fetchErr) throw fetchErr
+      return (rows as SupportDonationRow[]) ?? []
+    },
+    { revalidateOnFocus: false }
+  )
+
+  return {
+    donations: data ?? [],
+    loading: isLoading,
+    error,
+    revalidate,
+  }
+}
+
+export async function findUserByDonorCode(code: string): Promise<{ matches: DonorLookupMatch[]; error: Error | null }> {
+  const { data, error } = await supabase.rpc('find_user_by_donor_code', {
+    p_code: code.trim(),
+  })
+  if (error) {
+    return { matches: [], error: new Error(error.message) }
+  }
+  return { matches: (data as DonorLookupMatch[]) ?? [], error: null }
+}
+
+export async function recordSupportDonation(params: {
+  userId: string
+  providerTxId: string
+  amountRub: number
+  provider: SupportDonationProvider
+  note?: string
+}): Promise<{ id: string | null; error: { message: string; code?: string } | null }> {
+  const { data, error } = await supabase.rpc('record_support_donation', {
+    p_user_id: params.userId,
+    p_provider_tx_id: params.providerTxId.trim(),
+    p_amount_rub: Math.round(params.amountRub),
+    p_provider: params.provider,
+    p_note: params.note?.trim() || null,
+  })
+  if (error) {
+    return { id: null, error: { message: error.message, code: error.code } }
+  }
+  await mutate(ADMIN_SUPPORT_DONATIONS_SWR_KEY)
+  await mutate(`own_support_stats_${params.userId}`)
+  return { id: typeof data === 'string' ? data : null, error: null }
+}
+
+export async function setSupportDonationStatus(
+  donationId: string,
+  status: 'confirmed' | 'refunded',
+  userId?: string | null
+): Promise<{ error: { message: string } | null }> {
+  const { error } = await supabase.rpc('set_support_donation_status', {
+    p_donation_id: donationId,
+    p_status: status,
+  })
+  if (error) {
+    return { error: { message: error.message } }
+  }
+  await mutate(ADMIN_SUPPORT_DONATIONS_SWR_KEY)
+  if (userId) await mutate(`own_support_stats_${userId}`)
+  return { error: null }
+}
+

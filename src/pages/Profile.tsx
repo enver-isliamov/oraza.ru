@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Settings, Bell, Shield, LogOut, ChevronRight, Globe, Heart, Star, Activity, Camera, CheckCheck, Loader2, Eye, EyeOff, MapPin } from 'lucide-react';
+import { User, Settings, Bell, Shield, LogOut, ChevronRight, Globe, Heart, Star, Activity, Camera, CheckCheck, Loader2, Eye, EyeOff, MapPin, ImageDown } from 'lucide-react';
 import { mutate } from 'swr';
 import { useAuth } from '../hooks/useAuth';
-import { useOwnPatronMembership } from '../hooks/useSupportConfig';
+import { useOwnSupportStats } from '../hooks/useSupportConfig';
 import { useVillageCounts, useVillageMemberCount, VILLAGE_COUNTS_SWR_KEY } from '../hooks/useVillageCounts';
 import { supabase } from '../lib/supabase';
 import { useTranslation } from 'react-i18next';
@@ -29,7 +29,7 @@ const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024;
 function Profile() {
   const navigate = useNavigate();
   const { user, profile, profileError, loading: authLoading, signOut, refreshProfile } = useAuth();
-  const { membership: patronMembership, toggleBadgeVisibility } = useOwnPatronMembership(user?.id);
+  const { stats: supportStats, toggleBadgeVisibility } = useOwnSupportStats(user?.id);
   const { countsMap: villageCounts } = useVillageCounts();
   const { count: homeVillageMembers } = useVillageMemberCount(profile?.village_id, profile?.village);
   const [savingPatronBadge, setSavingPatronBadge] = useState(false);
@@ -244,7 +244,9 @@ function Profile() {
               id: b.id,
               name:
                 b.id === 'patron'
-                  ? t('profile.badges_list.patron.name')
+                  ? (typeof b.count === 'number' && b.count > 0
+                      ? t('profile.badges_list.patron.name_with_count', { count: b.count })
+                      : t('profile.badges_list.patron.name'))
                   : b.id === 'verified_organizer'
                     ? t('profile.badges_list.verified_organizer.name')
                     : (b.name || b.id),
@@ -585,8 +587,8 @@ function Profile() {
         </div>
       </div>
 
-      {/* Patrons Club Card (only for active patrons) */}
-      {patronMembership?.is_active && (
+      {/* Patrons Club Card (for active patrons or confirmed supporters) */}
+      {(supportStats.is_patron || supportStats.confirmed_count > 0) && (
         <div className="px-4 pb-4">
           <div className="bg-amber-50 rounded-xl shadow-sm border border-amber-200 p-4">
             <div className="flex items-start gap-3 mb-3">
@@ -596,10 +598,15 @@ function Profile() {
               <div className="min-w-0">
                 <h3 className="font-bold text-amber-950 text-sm">{t('profile.patron_club_title')}</h3>
                 <p className="text-xs text-amber-800 mt-0.5">{t('profile.patron_club_desc')}</p>
-                {patronMembership.tier_rub && (
+                {supportStats.confirmed_count > 0 && (
+                  <p className="text-xs font-semibold text-emerald-800 mt-1">
+                    {t('support.confirmed_donations_label', { count: supportStats.confirmed_count })}
+                  </p>
+                )}
+                {supportStats.tier_rub && (
                   <p className="text-xs font-medium text-amber-900 mt-1">
                     {t('profile.patron_tier_label', {
-                      amount: formatLocalizedNumber(patronMembership.tier_rub, i18n.language),
+                      amount: formatLocalizedNumber(supportStats.tier_rub, i18n.language),
                     })}
                   </p>
                 )}
@@ -608,7 +615,7 @@ function Profile() {
             <div className="pt-3 border-t border-amber-200/70 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-sm font-medium text-amber-950">
-                  {patronMembership.show_badge ? (
+                  {supportStats.show_badge ? (
                     <Eye className="w-4 h-4 text-amber-700 flex-shrink-0" />
                   ) : (
                     <EyeOff className="w-4 h-4 text-amber-700 flex-shrink-0" />
@@ -620,11 +627,11 @@ function Profile() {
               <button
                 type="button"
                 role="switch"
-                aria-checked={patronMembership.show_badge}
+                aria-checked={supportStats.show_badge}
                 disabled={savingPatronBadge}
                 onClick={async () => {
                   if (savingPatronBadge) return;
-                  const nextVisible = !patronMembership.show_badge;
+                  const nextVisible = !supportStats.show_badge;
                   setSavingPatronBadge(true);
                   const { error } = await toggleBadgeVisibility(nextVisible);
                   setSavingPatronBadge(false);
@@ -637,12 +644,12 @@ function Profile() {
                   toast.success(t('profile.patron_badge_updated'));
                 }}
                 className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
-                  patronMembership.show_badge ? 'bg-emerald-600' : 'bg-amber-300'
+                  supportStats.show_badge ? 'bg-emerald-600' : 'bg-amber-300'
                 }`}
               >
                 <span
                   className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    patronMembership.show_badge ? 'translate-x-6' : 'translate-x-1'
+                    supportStats.show_badge ? 'translate-x-6' : 'translate-x-1'
                   }`}
                 />
               </button>
@@ -654,56 +661,72 @@ function Profile() {
       {/* Home Village (Koydeshler) */}
       <div className="px-4 pb-4">
         <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-3 min-w-0">
-              <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center flex-shrink-0">
-                <MapPin className="w-5 h-5 text-emerald-600" />
+          {(() => {
+            const linkedVillage = getVillageById(profile.village_id);
+            const villageLabel = linkedVillage
+              ? formatVillageDisplayName(linkedVillage, i18n.language)
+              : profile.village;
+            return (
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center flex-shrink-0">
+                      <MapPin className="w-5 h-5 text-emerald-600" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-gray-800 text-sm">{t('profile.home_village_title')}</h3>
+                      {villageLabel ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate(
+                                profile.village_id
+                                  ? `/village-meetings?village=${encodeURIComponent(profile.village_id)}`
+                                  : '/village-meetings'
+                              )
+                            }
+                            className="text-sm font-semibold text-emerald-700 hover:underline mt-0.5 text-left"
+                          >
+                            {villageLabel}
+                          </button>
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            {t('profile.home_village_members', { count: homeVillageMembers })}
+                          </p>
+                        </>
+                      ) : (
+                        <p className="text-xs text-gray-500 mt-0.5">{t('profile.home_village_empty')}</p>
+                      )}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={savingVillage}
+                    onClick={() => setShowVillagePicker(true)}
+                    className="flex-shrink-0"
+                  >
+                    {profile.village || profile.village_id
+                      ? t('profile.home_village_change')
+                      : t('profile.home_village_choose')}
+                  </Button>
+                </div>
+
+                {linkedVillage && (
+                  <a
+                    href={`/api/og?type=village&id=${encodeURIComponent(linkedVillage.id)}&download=1`}
+                    download={`oraza-village-${linkedVillage.id}.png`}
+                    onClick={() => reachGoal('village_card_shared', { village_id: linkedVillage.id, source: 'profile' })}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold hover:bg-emerald-100 transition-colors"
+                  >
+                    <ImageDown className="w-3.5 h-3.5" />
+                    <span>{t('villages.download_card_btn')}</span>
+                  </a>
+                )}
               </div>
-              <div className="min-w-0">
-                <h3 className="font-bold text-gray-800 text-sm">{t('profile.home_village_title')}</h3>
-                {(() => {
-                  const linkedVillage = getVillageById(profile.village_id);
-                  const villageLabel = linkedVillage
-                    ? formatVillageDisplayName(linkedVillage, i18n.language)
-                    : profile.village;
-                  return villageLabel ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigate(
-                            profile.village_id
-                              ? `/village-meetings?village=${encodeURIComponent(profile.village_id)}`
-                              : '/village-meetings'
-                          )
-                        }
-                        className="text-sm font-semibold text-emerald-700 hover:underline mt-0.5 text-left"
-                      >
-                        {villageLabel}
-                      </button>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {t('profile.home_village_members', { count: homeVillageMembers })}
-                      </p>
-                    </>
-                  ) : (
-                    <p className="text-xs text-gray-500 mt-0.5">{t('profile.home_village_empty')}</p>
-                  );
-                })()}
-              </div>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={savingVillage}
-              onClick={() => setShowVillagePicker(true)}
-              className="flex-shrink-0"
-            >
-              {profile.village || profile.village_id
-                ? t('profile.home_village_change')
-                : t('profile.home_village_choose')}
-            </Button>
-          </div>
+            );
+          })()}
         </div>
       </div>
 

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { mutate } from 'swr'
-import { Plus, Save, Edit, Trash2, ExternalLink, FileText, Eye, EyeOff } from 'lucide-react'
+import { Plus, Save, Edit, Trash2, ExternalLink, FileText, Eye, EyeOff, Search, CheckCircle2, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabase'
 import { isValidOptionalProofUrl, isValidOptionalSupportUrl, normalizeProofUrl, normalizeSupportUrl } from '../lib/urlValidation'
@@ -9,11 +9,17 @@ import {
   useSupportConfig,
   useSupportReports,
   useActivePatronsCount,
+  useAdminSupportDonations,
+  findUserByDonorCode,
+  recordSupportDonation,
+  setSupportDonationStatus,
   SUPPORT_REPORTS_PUBLIC_SWR_KEY,
   SupportConfig,
   SupportBudgetItem,
   SupportReport,
   SupportReportBreakdownItem,
+  SupportDonationProvider,
+  DonorLookupMatch,
 } from '../hooks/useSupportConfig'
 import {
   Dialog,
@@ -64,6 +70,7 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
   const { config, saveSupportConfig } = useSupportConfig()
   const { reports, loading: reportsLoading, revalidate: revalidateReports } = useSupportReports(true)
   const { count: dbPatronsCount } = useActivePatronsCount()
+  const { donations, loading: donationsLoading } = useAdminSupportDonations(true)
 
   const [form, setForm] = useState<SupportConfig>(config)
   const [configDirty, setConfigDirty] = useState(false)
@@ -71,6 +78,17 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
   const [reportDraft, setReportDraft] = useState<ReportDraft | null>(null)
   const [savingReport, setSavingReport] = useState(false)
   const [deletingReportId, setDeletingReportId] = useState<string | null>(null)
+
+  const [donorQuery, setDonorQuery] = useState('')
+  const [donorSearching, setDonorSearching] = useState(false)
+  const [donorMatches, setDonorMatches] = useState<DonorLookupMatch[]>([])
+  const [selectedDonor, setSelectedDonor] = useState<DonorLookupMatch | null>(null)
+  const [txId, setTxId] = useState('')
+  const [txAmount, setTxAmount] = useState('300')
+  const [txProvider, setTxProvider] = useState<SupportDonationProvider>('cloudtips')
+  const [txNote, setTxNote] = useState('')
+  const [savingDonation, setSavingDonation] = useState(false)
+  const [updatingDonationId, setUpdatingDonationId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!configDirty) {
@@ -81,6 +99,79 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
   const updateForm = (updater: (prev: SupportConfig) => SupportConfig) => {
     setConfigDirty(true)
     setForm(updater)
+  }
+
+  const handleLookupDonor = async () => {
+    const clean = donorQuery.trim()
+    if (!clean || donorSearching) return
+    setDonorSearching(true)
+    try {
+      const { matches, error } = await findUserByDonorCode(clean)
+      if (error) {
+        toast.error(error.message || 'Не удалось выполнить поиск')
+        return
+      }
+      setDonorMatches(matches)
+      setSelectedDonor(matches.length === 1 ? matches[0] : null)
+      if (matches.length === 0) {
+        toast.info('Пользователь с таким кодом не найден')
+      }
+    } finally {
+      setDonorSearching(false)
+    }
+  }
+
+  const handleRecordDonation = async () => {
+    if (!selectedDonor || savingDonation) return
+    const cleanTx = txId.trim()
+    const amountNum = Number(txAmount)
+    if (!cleanTx) {
+      toast.error('Укажите ID транзакции из выписки')
+      return
+    }
+    if (!Number.isFinite(amountNum) || amountNum < 1) {
+      toast.error('Сумма должна быть положительным числом')
+      return
+    }
+    setSavingDonation(true)
+    try {
+      const { error } = await recordSupportDonation({
+        userId: selectedDonor.id,
+        providerTxId: cleanTx,
+        amountRub: amountNum,
+        provider: txProvider,
+        note: txNote,
+      })
+      if (error) {
+        if (error.code === '23505') {
+          toast.error('Транзакция с таким ID уже зарегистрирована')
+        } else {
+          toast.error(error.message || 'Не удалось сохранить перевод')
+        }
+        return
+      }
+      setTxId('')
+      setTxNote('')
+      setSelectedDonor((prev) => (prev ? { ...prev, confirmed_count: prev.confirmed_count + 1 } : null))
+      toast.success('Перевод подтверждён и привязан к пользователю')
+    } finally {
+      setSavingDonation(false)
+    }
+  }
+
+  const handleToggleDonationStatus = async (donationId: string, nextStatus: 'confirmed' | 'refunded', targetUserId: string | null) => {
+    if (updatingDonationId) return
+    setUpdatingDonationId(donationId)
+    try {
+      const { error } = await setSupportDonationStatus(donationId, nextStatus, targetUserId)
+      if (error) {
+        toast.error(error.message || 'Не удалось обновить статус')
+        return
+      }
+      toast.success(nextStatus === 'refunded' ? 'Статус изменён на возврат' : 'Перевод снова подтверждён')
+    } finally {
+      setUpdatingDonationId(null)
+    }
   }
 
   const budgetSum = form.budgetItems.reduce((sum, item) => sum + (Number.isFinite(item.amountRub) ? item.amountRub : 0), 0)
@@ -493,6 +584,159 @@ export default function AdminSupportTab({ userId, logAudit }: Props) {
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Verified donations reconciliation */}
+      <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100 space-y-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+            <h2 className="font-semibold text-gray-800">Подтверждённые переводы (сверка по выписке)</h2>
+          </div>
+          <p className="text-xs text-gray-500">
+            Фиксируйте только реальные поступления с уникальным ID транзакции. Суммы видны только здесь; в публичном профиле (если участник не скрыл бейдж) отображается только количество поддержек.
+          </p>
+        </div>
+
+        <div className="space-y-3 p-3.5 rounded-xl bg-gray-50 border border-gray-200">
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={donorQuery}
+              onChange={(e) => setDonorQuery(e.target.value)}
+              placeholder="Код участника (ORAZA-XXXXXX) или UUID"
+              className="flex-1 px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm"
+            />
+            <button
+              type="button"
+              onClick={handleLookupDonor}
+              disabled={donorSearching || !donorQuery.trim()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gray-900 text-white text-xs font-semibold hover:bg-gray-800 disabled:opacity-50"
+            >
+              <Search className="w-3.5 h-3.5" />
+              {donorSearching ? 'Поиск...' : 'Найти'}
+            </button>
+          </div>
+
+          {donorMatches.length > 0 && (
+            <div className="space-y-1.5">
+              {donorMatches.map((m) => {
+                const isSelected = selectedDonor?.id === m.id
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setSelectedDonor(m)}
+                    className={`w-full text-left px-3 py-2 rounded-lg border text-xs transition-colors flex items-center justify-between gap-2 ${
+                      isSelected
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+                        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100'
+                    }`}
+                  >
+                    <span className="truncate font-medium">
+                      {m.name || 'Без имени'}{m.username ? ` (@${m.username})` : ''} — <span className="font-mono">{m.donor_code}</span>
+                    </span>
+                    <span className="text-[11px] font-semibold flex-shrink-0">
+                      Подтверждено: {m.confirmed_count}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {selectedDonor && (
+            <div className="space-y-2.5 pt-2 border-t border-gray-200">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  value={txId}
+                  onChange={(e) => setTxId(e.target.value)}
+                  placeholder="ID транзакции из выписки *"
+                  className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  value={txAmount}
+                  onChange={(e) => setTxAmount(e.target.value)}
+                  placeholder="Сумма (₽) *"
+                  className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs"
+                />
+                <select
+                  value={txProvider}
+                  onChange={(e) => setTxProvider(e.target.value as SupportDonationProvider)}
+                  className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs"
+                >
+                  <option value="cloudtips">CloudTips</option>
+                  <option value="sbp">СБП</option>
+                  <option value="yookassa">ЮKassa</option>
+                  <option value="cloudpayments">CloudPayments</option>
+                  <option value="manual">Вручную</option>
+                </select>
+              </div>
+              <input
+                type="text"
+                value={txNote}
+                onChange={(e) => setTxNote(e.target.value)}
+                placeholder="Заметка (опционально, например дата выписки)"
+                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs"
+              />
+              <button
+                type="button"
+                onClick={handleRecordDonation}
+                disabled={savingDonation}
+                className="inline-flex items-center gap-1.5 bg-emerald-600 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:bg-emerald-700 disabled:opacity-60"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {savingDonation ? 'Сохранение...' : 'Подтвердить перевод'}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {donationsLoading ? (
+          <div className="h-16 bg-gray-100 rounded-xl animate-pulse" />
+        ) : donations.length === 0 ? (
+          <div className="text-center py-5 bg-gray-50 rounded-xl border border-dashed border-gray-200 text-xs text-gray-500">
+            Подтверждённых транзакций пока нет.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {donations.map((d) => (
+              <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-gray-200 bg-gray-50/60 text-xs">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono font-semibold text-gray-900">{d.donor_code || '—'}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-white border border-gray-200 text-[10px] font-semibold uppercase text-gray-600">
+                      {d.provider}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                      d.status === 'confirmed'
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-rose-50 text-rose-700 border border-rose-200'
+                    }`}>
+                      {d.status === 'confirmed' ? 'Подтверждён' : 'Возврат'}
+                    </span>
+                  </div>
+                  <p className="text-gray-600">
+                    <strong>{d.amount_rub} ₽</strong> · tx: <span className="font-mono">{d.provider_tx_id}</span> · {new Date(d.donated_at).toLocaleDateString('ru-RU')}
+                  </p>
+                  {d.note && <p className="text-gray-500 truncate">{d.note}</p>}
+                </div>
+                <button
+                  type="button"
+                  disabled={updatingDonationId === d.id}
+                  onClick={() => handleToggleDonationStatus(d.id, d.status === 'confirmed' ? 'refunded' : 'confirmed', d.user_id)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-[11px] font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  {d.status === 'confirmed' ? 'Пометить возврат' : 'Вернуть в подтверждённые'}
+                </button>
               </div>
             ))}
           </div>

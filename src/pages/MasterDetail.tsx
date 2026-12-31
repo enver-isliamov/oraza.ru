@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
+  Award,
   Camera,
   CheckCircle2,
   Clock,
@@ -11,6 +12,7 @@ import {
   MessageSquare,
   Pencil,
   Phone,
+  QrCode,
   Send,
   Share2,
   ShieldCheck,
@@ -34,6 +36,7 @@ import { rituals as allRituals } from '../store/data/rituals'
 import { pickLocalizedText } from '../lib/crhTranslit'
 import MasterFormDialog from '../components/MasterFormDialog'
 import MasterPortfolioSection from '../components/MasterPortfolioSection'
+import MasterQrStickerDialog from '../components/MasterQrStickerDialog'
 import MasterReviewsSection from '../components/MasterReviewsSection'
 import { Button } from '../components/ui/button'
 
@@ -44,6 +47,7 @@ export default function MasterDetail() {
   const { user, profile } = useAuth()
   const { master, loading, notFound } = useMasterById(id)
   const [editOpen, setEditOpen] = useState(false)
+  const [qrOpen, setQrOpen] = useState(false)
 
   useSeoMeta(
     master
@@ -160,6 +164,20 @@ export default function MasterDetail() {
             type="button"
             size="sm"
             variant="outline"
+            onClick={() => {
+              reachGoal('master_qr_opened', { category: master.category })
+              setQrOpen(true)
+            }}
+            aria-label={t('masters.qr_btn')}
+            className="text-xs h-8 px-2.5"
+          >
+            <QrCode className="w-3.5 h-3.5 mr-1" />
+            {t('masters.qr_btn')}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
             onClick={handleShare}
             aria-label={t('masters.share_btn')}
             className="text-xs h-8 px-2.5"
@@ -224,12 +242,18 @@ export default function MasterDetail() {
             )}
           </div>
 
-          {(master.is_verified || master.halal_verified || master.status === 'approved') && (
+          {(master.is_verified || master.halal_verified || master.is_founder || master.status === 'approved') && (
             <div className="flex flex-wrap gap-1.5">
               {master.status === 'approved' && isOwner && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
                   <CheckCircle2 className="w-3 h-3" />
                   {t('masters.status_approved')}
+                </span>
+              )}
+              {master.is_founder && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-full">
+                  <Award className="w-3 h-3" />
+                  {t('masters.badge_founder')}
                 </span>
               )}
               {master.is_verified && (
@@ -328,6 +352,15 @@ export default function MasterDetail() {
           editingMaster={master}
         />
       )}
+
+      <MasterQrStickerDialog
+        open={qrOpen}
+        onOpenChange={setQrOpen}
+        masterId={master.id}
+        title={master.title}
+        categoryLabel={getCategoryLabel(master.category)}
+        city={master.city}
+      />
     </div>
   )
 }

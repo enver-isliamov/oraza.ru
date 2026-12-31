@@ -245,6 +245,7 @@ export async function moderateMaster(params: {
   is_verified: boolean
   halal_verified: boolean
   is_featured: boolean
+  is_founder?: boolean | null
   note?: string | null
 }) {
   const { data, error } = await supabase.rpc('moderate_community_master', {
@@ -254,6 +255,7 @@ export async function moderateMaster(params: {
     p_halal_verified: params.halal_verified,
     p_is_featured: params.is_featured,
     p_note: params.note ?? null,
+    p_is_founder: params.is_founder ?? null,
   })
   if (!error) {
     await mutate(ADMIN_MASTERS_SWR_KEY)

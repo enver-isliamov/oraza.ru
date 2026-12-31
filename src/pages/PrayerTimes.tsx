@@ -8,6 +8,7 @@ import {
   Check,
   Clock,
   Compass,
+  Flag,
   ImageDown,
   MapPin,
   Moon,
@@ -44,6 +45,7 @@ import PrayerCountdown from '../components/PrayerCountdown'
 import CityPickerDialog from '../components/CityPickerDialog'
 import QiblaCompass from '../components/QiblaCompass'
 import MonthlyPrayerTable from '../components/MonthlyPrayerTable'
+import ReportIssueDialog from '../components/ReportIssueDialog'
 import { Button } from '../components/ui/button'
 
 type ActiveTab = 'schedule' | 'month' | 'qibla'
@@ -106,6 +108,7 @@ function PrayerTimes() {
   const [selectedDate, setSelectedDate] = useState<Date>(() => dateKeyToMiddayDate(todayDateStr))
   const [activeTab, setActiveTab] = useState<ActiveTab>('schedule')
   const [cityDialogOpen, setCityDialogOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
 
   const { prayers } = usePrayerTimesForDate(selectedDate, city)
   const { completed, toggle } = usePrayerCompletions(user?.id ?? null, selectedDate)
@@ -505,6 +508,14 @@ function PrayerTimes() {
               <p className="text-xs text-emerald-600 mt-2">
                 {prayers.source === 'qmdi_db' ? t('namaz.source_db') : t('namaz.source_calc')}
               </p>
+              <button
+                type="button"
+                onClick={() => setReportOpen(true)}
+                className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 hover:text-emerald-950 underline underline-offset-2"
+              >
+                <Flag className="w-3.5 h-3.5" />
+                {t('namaz.report_inaccuracy_btn')}
+              </button>
             </div>
           </div>
           <div className="px-4 pb-4">
@@ -557,6 +568,14 @@ function PrayerTimes() {
         onSelectCity={handleSelectCity}
         onDetectGeolocation={handleDetectGeolocation}
         detecting={detecting}
+      />
+
+      <ReportIssueDialog
+        open={reportOpen}
+        onOpenChange={setReportOpen}
+        targetType="prayer_time"
+        targetId={city.id}
+        targetLabel={cityDisplayName}
       />
     </div>
   )
