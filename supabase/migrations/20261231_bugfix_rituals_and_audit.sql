@@ -388,9 +388,6 @@ CREATE POLICY "Help requests are viewable by everyone"
 -- ============================================================
 -- 5. Fix notification triggers (links, self-exclusion, deduplication)
 -- ============================================================
--- Drop legacy duplicate trigger on help_responses (live DB had both on_help_response & trg_notify_help_response)
-DROP TRIGGER IF EXISTS on_help_response ON public.help_responses;
-
 CREATE OR REPLACE FUNCTION public.notify_help_author()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -443,6 +440,16 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+-- Deduplicate and attach a single canonical notification trigger on help_responses
+-- (clean migration runs start with on_help_response from 20260327_init.sql;
+-- live DB also had trg_notify_help_response)
+DROP TRIGGER IF EXISTS on_help_response ON public.help_responses;
+DROP TRIGGER IF EXISTS trg_notify_help_response ON public.help_responses;
+CREATE TRIGGER trg_notify_help_response
+  AFTER INSERT ON public.help_responses
+  FOR EACH ROW
+  EXECUTE FUNCTION public.notify_help_request_author();
 
 CREATE OR REPLACE FUNCTION public.notify_meeting_subscribers()
 RETURNS trigger
