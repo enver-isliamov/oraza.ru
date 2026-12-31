@@ -8,9 +8,11 @@ import {
 import {
   fetchPublicMaster,
   fetchPublicMeeting,
+  fetchPublicVillageMembersCount,
   fetchPublicYardym,
   isValidUuid,
 } from './_lib/supabasePublic.js'
+import { getDistrictMetaById, getVillageMetaById } from './_lib/villagesMeta.js'
 import {
   formatShortRuDate,
   MASTER_CATEGORY_LABELS,
@@ -109,6 +111,32 @@ export default async function handler(req, res) {
         times,
         domainLabel: `oraza.ru/prayer-times/${city.id}`,
       }
+    } else if (type === 'village') {
+      const villageId = getQueryParam(req, 'id').trim().toLowerCase()
+      const village = getVillageMetaById(villageId)
+      cacheControl = 'public, s-maxage=1800, stale-while-revalidate=7200'
+      if (village) {
+        const district = getDistrictMetaById(village.districtId)
+        const membersCount = await fetchPublicVillageMembersCount(village.id)
+        const histRu = village.historicalRu || village.nameRu
+        const title = village.historicalCrh && village.historicalCrh !== histRu
+          ? `${histRu} · ${village.historicalCrh}`
+          : histRu
+        const subtitle = village.nameRu && village.nameRu.toLowerCase() !== histRu.toLowerCase()
+          ? `Современное название: ${village.nameRu}`
+          : ''
+        filename = `oraza-village-${village.id.replace(/[^a-z0-9-]/gi, '')}.png`
+        spec = {
+          type: 'village',
+          title,
+          subtitle,
+          districtName: district?.nameRu || '',
+          membersCount,
+          domainLabel: 'oraza.ru/village-meetings',
+        }
+      } else {
+        spec = { type: 'default', ...SECTION_OG_META['village-meetings'], domainLabel: 'oraza.ru/village-meetings' }
+      }
     } else if (type === 'meeting') {
       const id = getQueryParam(req, 'id').trim()
       const meeting = isValidUuid(id) ? await fetchPublicMeeting(id) : null
@@ -164,6 +192,7 @@ export default async function handler(req, res) {
           priceHint: master.price_hint || '',
           isVerified: Boolean(master.is_verified),
           halalVerified: Boolean(master.halal_verified),
+          isFounder: Boolean(master.is_founder),
           ratingAvg: master.rating_avg != null ? Number(master.rating_avg) : 0,
           reviewsCount: Number(master.reviews_count ?? 0),
           photosCount: Number(master.photos_count ?? 0),
@@ -188,7 +217,7 @@ export default async function handler(req, res) {
     res.setHeader('Content-Type', 'image/png')
     res.setHeader('Cache-Control', cacheControl)
     res.setHeader('X-Content-Type-Options', 'nosniff')
-    if (isDownload && (type === 'ramadan' || type === 'city')) {
+    if (isDownload && (type === 'ramadan' || type === 'city' || type === 'village')) {
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
     }
     res.end(png)

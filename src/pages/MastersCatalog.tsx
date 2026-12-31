@@ -21,6 +21,7 @@ import {
   Pencil,
   Share2,
   ArrowUpDown,
+  Award,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -72,6 +73,15 @@ export default function MastersCatalog() {
   const [onlyHalal, setOnlyHalal] = useState(false)
   const [onlyWithPhotos, setOnlyWithPhotos] = useState(false)
   const [sortBy, setSortBy] = useState<MasterSort>('featured')
+  const [showAllCategories, setShowAllCategories] = useState(false)
+
+  const categoryCounts = useMemo(() => {
+    const counts: Partial<Record<MasterCategory, number>> = {}
+    for (const m of masters) {
+      counts[m.category] = (counts[m.category] ?? 0) + 1
+    }
+    return counts
+  }, [masters])
 
   const [showForm, setShowForm] = useState(false)
   const [editingMaster, setEditingMaster] = useState<CommunityMasterRow | null>(null)
@@ -338,20 +348,46 @@ export default function MastersCatalog() {
           >
             {t('masters.cat_all')}
           </button>
-          {MASTER_CATEGORIES.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => setSelectedCategory(c.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-colors ${
-                selectedCategory === c.id
-                  ? 'bg-emerald-600 text-white border-emerald-600'
-                  : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-              }`}
-            >
-              {t(c.labelKey)}
-            </button>
-          ))}
+          {(() => {
+            const shouldCompact = masters.length > 0 && !showAllCategories
+            const visibleCategories = shouldCompact
+              ? MASTER_CATEGORIES.filter((c) => (categoryCounts[c.id] ?? 0) > 0 || selectedCategory === c.id)
+              : MASTER_CATEGORIES
+            const hiddenCount = MASTER_CATEGORIES.length - visibleCategories.length
+            return (
+              <>
+                {visibleCategories.map((c) => {
+                  const count = categoryCounts[c.id] ?? 0
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setSelectedCategory(c.id)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-colors ${
+                        selectedCategory === c.id
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                      }`}
+                    >
+                      {t(c.labelKey)}
+                      {masters.length > 0 && count > 0 ? ` (${count})` : ''}
+                    </button>
+                  )
+                })}
+                {masters.length > 0 && (hiddenCount > 0 || showAllCategories) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllCategories((v) => !v)}
+                    className="px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border border-dashed border-gray-300 bg-gray-50 text-gray-600 hover:bg-gray-100 transition-colors"
+                  >
+                    {showAllCategories
+                      ? t('masters.hide_empty_categories')
+                      : t('masters.all_categories_toggle', { count: hiddenCount })}
+                  </button>
+                )}
+              </>
+            )
+          })()}
         </div>
       </div>
 
@@ -441,8 +477,14 @@ export default function MastersCatalog() {
                     </div>
                   </div>
 
-                  {(m.is_verified || m.halal_verified || m.is_featured) && (
+                  {(m.is_verified || m.halal_verified || m.is_founder || m.is_featured) && (
                     <div className="flex flex-wrap gap-1.5">
+                      {m.is_founder && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-full">
+                          <Award className="w-3 h-3" />
+                          {t('masters.badge_founder')}
+                        </span>
+                      )}
                       {m.is_verified && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
                           <ShieldCheck className="w-3 h-3" />

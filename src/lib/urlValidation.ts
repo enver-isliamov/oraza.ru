@@ -74,3 +74,49 @@ export function isValidOptionalProofUrl(raw?: string | null): boolean {
   if (!raw || raw.trim() === '') return true;
   return normalizeProofUrl(raw) !== null;
 }
+
+const DONOR_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DONOR_CODE_RE = /^ORAZA-[A-Z0-9]{4,12}$/;
+
+export function formatDonorCode(userId?: string | null): string | null {
+  if (!userId) return null;
+  const trimmed = userId.trim();
+  if (!DONOR_UUID_RE.test(trimmed)) return null;
+  return `ORAZA-${trimmed.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+}
+
+export function isCloudTipsUrl(raw?: string | null): boolean {
+  const normalized = normalizeSupportUrl(raw);
+  if (!normalized) return false;
+  try {
+    return new URL(normalized).hostname.toLowerCase() === 'pay.cloudtips.ru';
+  } catch {
+    return false;
+  }
+}
+
+export function buildSupportPayUrl(
+  baseUrl: string,
+  options?: { amountRub?: number | null; invoiceId?: string | null }
+): string {
+  const normalized = normalizeSupportUrl(baseUrl) ?? baseUrl;
+  if (!isCloudTipsUrl(normalized)) return normalized;
+  try {
+    const parsed = new URL(normalized);
+    const rawAmount = options?.amountRub;
+    if (typeof rawAmount === 'number' && Number.isFinite(rawAmount)) {
+      const rounded = Math.round(rawAmount);
+      if (rounded >= 50 && rounded <= 1_000_000) {
+        parsed.searchParams.set('amount', String(rounded));
+      }
+    }
+    const rawInvoice = options?.invoiceId?.trim().toUpperCase() ?? '';
+    if (rawInvoice && DONOR_CODE_RE.test(rawInvoice)) {
+      parsed.searchParams.set('invoiceid', rawInvoice);
+    }
+    return parsed.toString();
+  } catch {
+    return normalized;
+  }
+}
+

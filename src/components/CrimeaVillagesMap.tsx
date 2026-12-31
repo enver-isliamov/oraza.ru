@@ -13,6 +13,8 @@ import {
   RotateCcw,
   Navigation,
   Filter,
+  ImageDown,
+  Flag,
 } from 'lucide-react'
 import {
   CRIMEA_DISTRICT_DRAW_ORDER,
@@ -35,6 +37,8 @@ import {
   projectCrimeaCoords,
 } from '../data/villages'
 import { pickLocalizedText } from '../lib/crhTranslit'
+import { reachGoal } from '../lib/analytics'
+import ReportIssueDialog from './ReportIssueDialog'
 
 type MapFilterMode = 'all' | 'meetings' | 'members'
 
@@ -130,6 +134,7 @@ export default function CrimeaVillagesMap({
   const [hoveredDistrictId, setHoveredDistrictId] = useState<CrimeaDistrictId | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [svgWidthPx, setSvgWidthPx] = useState<number>(CRIMEA_SVG_WIDTH)
+  const [reportVillageOpen, setReportVillageOpen] = useState(false)
 
   useEffect(() => {
     const svg = svgRef.current
@@ -1056,6 +1061,23 @@ export default function CrimeaVillagesMap({
                   {t('meetings.make_my_village')}
                 </button>
               )}
+              <a
+                href={`/api/og?type=village&id=${encodeURIComponent(selectedVillage.id)}&download=1`}
+                download={`oraza-village-${selectedVillage.id}.png`}
+                onClick={() => reachGoal('village_card_shared', { village_id: selectedVillage.id })}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white text-emerald-700 border border-emerald-200 text-xs font-semibold hover:bg-emerald-50 transition-colors"
+              >
+                <ImageDown className="w-3.5 h-3.5" />
+                {t('villages.download_card_btn')}
+              </a>
+              <button
+                type="button"
+                onClick={() => setReportVillageOpen(true)}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-gray-50 text-gray-600 border border-gray-200 text-xs font-medium hover:bg-amber-50 hover:text-amber-800 hover:border-amber-200 transition-colors"
+              >
+                <Flag className="w-3.5 h-3.5" />
+                {t('villages.report_inaccuracy_btn')}
+              </button>
             </div>
           </div>
         ) : (
@@ -1064,6 +1086,16 @@ export default function CrimeaVillagesMap({
           </p>
         )}
       </div>
+
+      {selectedVillage && (
+        <ReportIssueDialog
+          open={reportVillageOpen}
+          onOpenChange={setReportVillageOpen}
+          targetType="village_data"
+          targetId={selectedVillage.id}
+          targetLabel={formatVillageDisplayName(selectedVillage, i18n.language)}
+        />
+      )}
     </div>
   )
 }

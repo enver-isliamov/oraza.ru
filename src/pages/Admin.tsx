@@ -994,9 +994,16 @@ export default function Admin() {
                               ? t('admin.report_type_request')
                               : r.target_type === 'profile'
                                 ? t('admin.report_type_profile')
-                                : t('admin.report_type_comment')}
+                                : r.target_type === 'village_data'
+                                  ? t('admin.report_type_village')
+                                  : r.target_type === 'prayer_time'
+                                    ? t('admin.report_type_prayer')
+                                    : t('admin.report_type_comment')}
                           </span>
                           <p className="font-medium text-gray-800 mt-1">{t('admin.report_reason')}: {r.reason}</p>
+                          {r.description && (
+                            <p className="text-sm text-gray-600 mt-1 whitespace-pre-wrap">{r.description}</p>
+                          )}
                         </div>
                         <span className={`text-xs px-2 py-0.5 rounded-full ml-2 flex-shrink-0 ${r.status === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-500'}`}>
                           {r.status === 'pending' ? t('admin.report_status_new') : t('admin.report_status_reviewed')}

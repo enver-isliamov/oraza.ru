@@ -117,9 +117,14 @@ try {
   await ogHandler({ url: '/api/og?type=ramadan&city=bakhchysarai' }, rRamadan)
   assert.equal(rRamadan.statusCode, 200)
   assertPng(rRamadan.getBody(), 'og-ramadan')
+  const rVillage = makeMockRes()
+  await ogHandler({ url: '/api/og?type=village&id=uskut&download=1' }, rVillage)
+  assert.equal(rVillage.statusCode, 200)
+  assertPng(rVillage.getBody(), 'og-village')
+  assert.match(String(rVillage.headers['content-disposition'] || ''), /attachment; filename="oraza-village-uskut\.png"/)
   assertPng(renderOgCardPng({ type: 'meeting', title: 'Ускут — Üsküt', subtitle: '14 января 2027', fundGoal: 100000, fundCurrent: 50000, fundVerified: true }), 'og-meeting')
   assertPng(renderOgCardPng({ type: 'yardym', urgent: true, categoryLabel: 'Донорство', title: 'Срочно нужна кровь', description: 'Тест', district: 'Симферополь', responsesCount: 3 }), 'og-yardym')
-  assertPng(renderOgCardPng({ type: 'master', categoryLabel: 'Кейтеринг', title: 'Халяль-кейтеринг Берекет', description: 'Плов и самса на свадьбу', city: 'Симферополь', priceHint: 'от 5 000 ₽', isVerified: true, halalVerified: true, ratingAvg: 4.9, reviewsCount: 12, photosCount: 4 }), 'og-master')
+  assertPng(renderOgCardPng({ type: 'master', categoryLabel: 'Кейтеринг', title: 'Халяль-кейтеринг Берекет', description: 'Плов и самса на свадьбу', city: 'Симферополь', priceHint: 'от 5 000 ₽', isVerified: true, halalVerified: true, isFounder: true, ratingAvg: 4.9, reviewsCount: 12, photosCount: 4 }), 'og-master')
 
   // 4. Verify /api/meta UUID guard, XSS escaping, and PII exclusion
   currentStep = '4/10'

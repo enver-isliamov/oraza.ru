@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MapPin, Calendar, Plus, Edit, Bell, Users, ChevronRight, Search, Heart, Map, List, ExternalLink, Check, X, ShieldCheck, Camera } from 'lucide-react';
+import { MapPin, Calendar, Plus, Edit, Bell, Users, ChevronRight, Search, Heart, Map, List, ExternalLink, Check, X, ShieldCheck, Camera, Flag } from 'lucide-react';
 import { format } from 'date-fns';
 import { getDateFnsLocale } from '../lib/dateLocales';
 import { pickLocalizedText } from '../lib/crhTranslit';
@@ -28,6 +28,7 @@ import {
 } from '../data/villages';
 import CrimeaVillagesMap from '../components/CrimeaVillagesMap';
 import VillagePickerDialog, { VillageSelection } from '../components/VillagePickerDialog';
+import ReportIssueDialog from '../components/ReportIssueDialog';
 import { VerifiedFundBadge, VerifiedOrganizerBadge, PhotoReportBadge } from '../components/TrustBadges';
 import { toast } from 'sonner';
 import { reachGoal } from '../lib/analytics';
@@ -75,6 +76,7 @@ function VillageMeetings() {
   }, [directoryQuery, selectedDistrict]);
   const [showFormVillagePicker, setShowFormVillagePicker] = useState(false);
   const [showHomeVillagePicker, setShowHomeVillagePicker] = useState(false);
+  const [showMissingVillageReport, setShowMissingVillageReport] = useState(false);
 
   const [form, setForm] = useState({
     village: '',
@@ -680,11 +682,21 @@ function VillageMeetings() {
           />
 
           <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <h2 className="text-base font-bold text-gray-800">{t('meetings.directory_title')}</h2>
-              <span className="text-xs text-gray-500">
-                {t('meetings.directory_count', { count: filteredDirectory.length })}
-              </span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowMissingVillageReport(true)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 hover:text-amber-800 hover:underline"
+                >
+                  <Flag className="w-3.5 h-3.5" />
+                  {t('villages.report_missing_btn')}
+                </button>
+                <span className="text-xs text-gray-500">
+                  {t('meetings.directory_count', { count: filteredDirectory.length })}
+                </span>
+              </div>
             </div>
 
             <div className="relative">
@@ -736,8 +748,16 @@ function VillageMeetings() {
             </div>
 
             {filteredDirectory.length === 0 ? (
-              <div className="bg-white rounded-xl border border-dashed border-gray-200 p-8 text-center text-sm text-gray-500">
-                {t('meetings.directory_empty')}
+              <div className="bg-white rounded-xl border border-dashed border-gray-200 p-8 text-center text-sm text-gray-500 space-y-3">
+                <p>{t('meetings.directory_empty')}</p>
+                <button
+                  type="button"
+                  onClick={() => setShowMissingVillageReport(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold hover:bg-amber-100 transition-colors"
+                >
+                  <Flag className="w-3.5 h-3.5" />
+                  {t('villages.report_missing_btn')}
+                </button>
               </div>
             ) : (
               <>
@@ -963,6 +983,14 @@ function VillageMeetings() {
         selectedVillageId={homeVillage?.id ?? profile?.village_id ?? null}
         villageCounts={villageCounts}
         onSelect={(selection) => handleSaveHomeVillage(selection)}
+      />
+
+      <ReportIssueDialog
+        open={showMissingVillageReport}
+        onOpenChange={setShowMissingVillageReport}
+        targetType="village_data"
+        targetId="directory_missing"
+        targetLabel={directoryQuery.trim() || t('meetings.directory_title')}
       />
     </div>
   );

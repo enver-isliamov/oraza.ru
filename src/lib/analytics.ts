@@ -48,6 +48,10 @@ export type AnalyticsGoal =
   | 'prayer_month_opened'
   | 'prayer_ics_exported'
   | 'prayer_calendar_printed'
+  | 'support_donor_code_copied'
+  | 'village_card_shared'
+  | 'inaccuracy_reported'
+  | 'master_qr_opened'
 
 type MetrikaFn = (...args: unknown[]) => void
 

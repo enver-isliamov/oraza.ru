@@ -116,6 +116,7 @@ export async function fetchPublicMaster(id) {
     'halal_verified',
     'is_verified',
     'is_featured',
+    'is_founder',
     'rating_avg',
     'reviews_count',
     'photos_count',
@@ -124,4 +125,34 @@ export async function fetchPublicMaster(id) {
   return fetchPublicRest(
     `community_masters?select=${encodeURIComponent(select)}&id=eq.${encodeURIComponent(cleanId)}&status=eq.approved&limit=1`
   )
+}
+
+export async function fetchPublicVillageMembersCount(villageId) {
+  const cleanId = typeof villageId === 'string' ? villageId.trim() : ''
+  if (!cleanId || !/^[a-z0-9-]{2,64}$/i.test(cleanId)) return 0
+  const env = getSupabaseEnv()
+  if (!env) return 0
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  try {
+    const res = await fetch(`${env.url}/rest/v1/rpc/get_village_members_count`, {
+      method: 'POST',
+      headers: {
+        apikey: env.key,
+        Authorization: `Bearer ${env.key}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ p_village_id: cleanId, p_village_name: null }),
+      signal: controller.signal,
+    })
+    if (!res.ok) return 0
+    const count = await res.json()
+    return typeof count === 'number' && Number.isFinite(count) ? Math.max(0, Math.round(count)) : 0
+  } catch {
+    return 0
+  } finally {
+    clearTimeout(timer)
+  }
 }

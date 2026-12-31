@@ -81,7 +81,9 @@ export default function PublicProfile() {
     id: b.id,
     name:
       b.id === 'patron'
-        ? t('profile.badges_list.patron.name')
+        ? (typeof b.count === 'number' && b.count > 0
+            ? t('profile.badges_list.patron.name_with_count', { count: b.count })
+            : t('profile.badges_list.patron.name'))
         : b.id === 'verified_organizer'
           ? t('profile.badges_list.verified_organizer.name')
           : (b.name || b.id),
