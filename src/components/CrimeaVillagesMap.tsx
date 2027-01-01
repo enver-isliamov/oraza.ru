@@ -611,8 +611,12 @@ export default function CrimeaVillagesMap({
 
         <svg
           ref={svgRef}
+          width={CRIMEA_SVG_WIDTH}
+          height={CRIMEA_SVG_HEIGHT}
           viewBox={`${vbX} ${vbY} ${vw} ${vh}`}
-          className={`w-full h-auto block select-none ${
+          preserveAspectRatio="xMidYMid meet"
+          style={{ aspectRatio: `${CRIMEA_SVG_WIDTH} / ${CRIMEA_SVG_HEIGHT}` }}
+          className={`w-full h-auto min-h-[200px] block select-none ${
             viewport.zoom > 1.01 ? (isDragging ? 'cursor-grabbing touch-none' : 'cursor-grab touch-none') : ''
           }`}
           role="img"
@@ -673,7 +677,6 @@ export default function CrimeaVillagesMap({
             stroke="#059669"
             strokeWidth={1.6 * invScale}
             strokeLinejoin="round"
-            className="drop-shadow-sm"
           />
 
           {/* Layer 2: Clickable district boundaries (20 regions) */}

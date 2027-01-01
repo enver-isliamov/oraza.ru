@@ -5,7 +5,7 @@ import { ChevronLeft, MapPin, Calendar, Users, Bell, BellOff, Heart, ExternalLin
 import { format } from 'date-fns';
 import { getDateFnsLocale, formatLocalizedNumber } from '../lib/dateLocales';
 import { pickLocalizedText } from '../lib/crhTranslit';
-import { formatDistrictName, formatVillageDisplayName, getDistrictById, getVillageById } from '../data/villages';
+import { formatDistrictName, formatVillageDisplayName, getDistrictById, getVillageById, getYandexMapsVillageUrl, matchVillageByText } from '../data/villages';
 import { useMeetingDetail, useMeetings } from '../hooks/useMeetings';
 import { useAuth } from '../hooks/useAuth';
 import { useSeoMeta } from '../hooks/useSeoMeta';
@@ -285,35 +285,57 @@ function MeetingDetail() {
               </a>
             </div>
           </div>
-          {meeting.location && (
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 bg-rose-100 rounded-lg flex items-center justify-center flex-shrink-0">
-                <MapPin className="w-5 h-5 text-rose-500" />
-              </div>
-              <div className="flex-1">
-                <p className="text-gray-700 font-medium">{meeting.location}</p>
-                <div className="mt-3 rounded-xl overflow-hidden border border-gray-100 h-[180px] relative bg-gray-100">
-                  <iframe 
-                    src={`https://yandex.ru/map-widget/v1/?text=${encodeURIComponent(meeting.location)}&z=14`}
-                    width="100%" 
-                    height="100%" 
-                    frameBorder="0"
-                    allowFullScreen={true}
-                    className="absolute inset-0"
-                  ></iframe>
+          {(() => {
+            const linkedVillage = getVillageById(meeting.village_id) ?? matchVillageByText(meeting.village) ?? null;
+            if (!meeting.location && !linkedVillage) return null;
+            const locationLabel = meeting.location || (linkedVillage ? formatVillageDisplayName(linkedVillage, i18n.language) : '');
+            const fallbackQuery = [meeting.village, meeting.location, 'Крым'].filter(Boolean).join(', ');
+            const mapWidgetUrl = linkedVillage
+              ? `https://yandex.ru/map-widget/v1/?ll=${linkedVillage.lng}%2C${linkedVillage.lat}&z=13&pt=${linkedVillage.lng}%2C${linkedVillage.lat}%2Cpm2gnm`
+              : `https://yandex.ru/map-widget/v1/?text=${encodeURIComponent(fallbackQuery)}&z=13`;
+            const externalMapUrl = linkedVillage
+              ? getYandexMapsVillageUrl(linkedVillage)
+              : `https://yandex.ru/maps/?text=${encodeURIComponent(fallbackQuery)}`;
+
+            return (
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 bg-rose-100 rounded-lg flex items-center justify-center flex-shrink-0">
+                  <MapPin className="w-5 h-5 text-rose-500" />
                 </div>
-                <a
-                  href={`https://yandex.ru/maps/?text=${encodeURIComponent(meeting.location)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-emerald-600 text-sm font-medium mt-3 inline-flex items-center gap-1 hover:underline"
-                >
-                  {t('meetings.open_maps')}
-                  <ExternalLink className="w-3 h-3" />
-                </a>
+                <div className="flex-1 min-w-0">
+                  <p className="text-gray-700 font-medium">{locationLabel}</p>
+                  <div className="mt-3 rounded-xl overflow-hidden border border-gray-200 h-[180px] relative bg-emerald-50/40">
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-xs text-gray-500 px-4 text-center pointer-events-none"
+                    >
+                      <MapPin className="w-5 h-5 text-emerald-600/70" />
+                      <span className="line-clamp-2">{locationLabel}</span>
+                    </div>
+                    <iframe
+                      src={mapWidgetUrl}
+                      title={locationLabel}
+                      width="100%"
+                      height="100%"
+                      loading="lazy"
+                      referrerPolicy="no-referrer-when-downgrade"
+                      allowFullScreen={true}
+                      className="relative z-10 w-full h-full border-0"
+                    />
+                  </div>
+                  <a
+                    href={externalMapUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-emerald-600 text-sm font-medium mt-3 inline-flex items-center gap-1 hover:underline"
+                  >
+                    {t('meetings.open_maps')}
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* Description */}
