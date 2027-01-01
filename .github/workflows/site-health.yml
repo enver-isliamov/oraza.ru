@@ -1,0 +1,59 @@
+name: Live Site Health Check
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'URL для проверки'
+        required: false
+        default: 'https://oraza.ru'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Wait for production deploy on push
+        if: github.event_name == 'push'
+        run: sleep 75
+
+      - name: Run live HTTP, OG, meta and headless Chrome checks
+        env:
+          TARGET_URL: ${{ inputs.target_url || 'https://oraza.ru' }}
+        run: node scripts/site-smoke-check.mjs --mode=live --url="${TARGET_URL}" --require-browser
+
+      - name: Send Telegram alert on failure
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          ADMIN_TELEGRAM_CHAT_ID: ${{ secrets.ADMIN_TELEGRAM_CHAT_ID }}
+          TARGET_URL: ${{ inputs.target_url || 'https://oraza.ru' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "${TELEGRAM_BOT_TOKEN}" ] || [ -z "${ADMIN_TELEGRAM_CHAT_ID}" ]; then
+            echo "Telegram alert secrets not configured — skipping alert."
+            exit 0
+          fi
+          MSG="⚠️ ORAZA: автопроверка сайта завершилась с ошибкой
+          URL: ${TARGET_URL}
+          Подробности: ${RUN_URL}"
+          curl -fsS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${ADMIN_TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${MSG}" \
+            --data-urlencode "disable_web_page_preview=true" >/dev/null

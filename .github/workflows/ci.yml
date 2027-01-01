@@ -27,3 +27,6 @@ jobs:
 
       - name: Run release verification and unit tests
         run: npm run verify
+
+      - name: Run headless browser smoke & layout checks
+        run: node scripts/site-smoke-check.mjs --mode=build --require-browser

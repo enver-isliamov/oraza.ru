@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { User, MapPin, ChevronLeft, Bell, Heart } from 'lucide-react'
@@ -21,6 +22,11 @@ export default function Header() {
   const { t, i18n } = useTranslation()
   const { user, isAuthenticated, profile } = useAuth()
   const { unreadCount } = useNotifications(profile?.id ?? null)
+  const [avatarError, setAvatarError] = useState(false)
+
+  useEffect(() => {
+    setAvatarError(false)
+  }, [profile?.avatar_url])
 
   const currentLang = normalizeAppLanguage(i18n.language)
 
@@ -47,7 +53,10 @@ export default function Header() {
   const showBack = location.pathname !== '/' && !isLogin && !isCallback && !sectionPaths.includes(location.pathname)
 
   return (
-    <header className="bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50 safe-area-top border-b border-border shadow-sm">
+    <header
+      data-testid="app-header"
+      className="bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 safe-area-top border-b border-border"
+    >
       <div className="flex items-center justify-between px-4 py-3 gap-2">
         {/* Left: back or logo */}
         <div className="flex items-center gap-2 min-w-0">
@@ -104,8 +113,14 @@ export default function Header() {
               onClick={() => navigate(isAuthenticated ? '/profile' : '/login')}
               className="rounded-full gap-1.5 pl-2 pr-3"
             >
-              {profile?.avatar_url ? (
-                <img src={profile.avatar_url} alt="" referrerPolicy="no-referrer" className="w-5 h-5 rounded-full object-cover" />
+              {profile?.avatar_url && !avatarError ? (
+                <img
+                  src={profile.avatar_url}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarError(true)}
+                  className="w-5 h-5 rounded-full object-cover"
+                />
               ) : (
                 <User className="w-4 h-4" />
               )}

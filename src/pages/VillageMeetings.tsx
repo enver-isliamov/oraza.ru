@@ -33,7 +33,6 @@ import { VerifiedFundBadge, VerifiedOrganizerBadge, PhotoReportBadge } from '../
 import { toast } from 'sonner';
 import { reachGoal } from '../lib/analytics';
 import { Skeleton } from '../components/ui/Skeleton';
-import SectionTabs from '../components/SectionTabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
@@ -485,13 +484,15 @@ function VillageMeetings() {
 
   return (
     <div className="animate-fade-in min-h-screen bg-gray-50">
-      <SectionTabs />
-
       {/* Sub-navigation: Meetings vs Villages Directory & Map */}
       <div className="px-4 pt-3">
-        <div className="grid grid-cols-2 bg-white p-1 rounded-xl border border-gray-200 shadow-sm gap-1">
+        <div
+          data-testid="koydeshler-subtabs"
+          className="grid grid-cols-2 bg-white p-1 rounded-xl border border-gray-200 shadow-sm gap-1"
+        >
           <button
             type="button"
+            data-testid="koydeshler-tab-list"
             onClick={() => switchTab('list')}
             className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-semibold transition-colors ${
               activeTab === 'list' ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:bg-gray-50'
@@ -502,6 +503,7 @@ function VillageMeetings() {
           </button>
           <button
             type="button"
+            data-testid="koydeshler-tab-directory"
             onClick={() => switchTab('directory')}
             className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-semibold transition-colors ${
               activeTab === 'directory' ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:bg-gray-50'

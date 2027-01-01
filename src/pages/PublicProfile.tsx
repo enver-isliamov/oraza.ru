@@ -104,7 +104,7 @@ export default function PublicProfile() {
 
   return (
     <div className="animate-fade-in min-h-screen bg-gray-50 pb-24">
-      <div className="bg-white px-4 py-4 border-b border-gray-200 sticky top-0 z-10 flex items-center gap-3">
+      <div className="bg-white px-4 py-4 border-b border-gray-200 flex items-center gap-3">
         <button onClick={() => navigate(-1)} className="p-2 -ml-2 text-gray-600 hover:bg-gray-100 rounded-full transition-colors">
           <ArrowLeft className="w-6 h-6" />
         </button>

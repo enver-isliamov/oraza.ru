@@ -611,6 +611,7 @@ export default function CrimeaVillagesMap({
 
         <svg
           ref={svgRef}
+          data-testid="crimea-map-svg"
           width={CRIMEA_SVG_WIDTH}
           height={CRIMEA_SVG_HEIGHT}
           viewBox={`${vbX} ${vbY} ${vw} ${vh}`}

@@ -17,7 +17,6 @@ import { format } from 'date-fns'
 import { getDateFnsLocale } from '../lib/dateLocales'
 import { pickLocalizedText } from '../lib/crhTranslit'
 import PwaInstallPrompt from '../components/PwaInstallPrompt'
-import SectionTabs from '../components/SectionTabs'
 import PrayerCountdown from '../components/PrayerCountdown'
 import CityPickerDialog from '../components/CityPickerDialog'
 import RamadanHomeBanner from '../components/RamadanHomeBanner'
@@ -115,8 +114,6 @@ export default function Home() {
       
       {/* PWA Install Prompt */}
       <PwaInstallPrompt />
-
-      <SectionTabs />
 
       {/* Prayer Card */}
       <div className="px-4 mt-6 mb-6">

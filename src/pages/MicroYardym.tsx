@@ -14,7 +14,6 @@ import { getSafePaymentUrl, isValidOptionalPaymentUrl, normalizePaymentUrl } fro
 import { useFeatureToggles } from '../hooks/useFeatureToggles';
 import { reachGoal } from '../lib/analytics';
 import { Skeleton } from '../components/ui/Skeleton';
-import SectionTabs from '../components/SectionTabs';
 import CommentsThread from '../components/CommentsThread';
 import VillagePickerDialog from '../components/VillagePickerDialog';
 import { VerifiedFundBadge, VerifiedOrganizerBadge, PhotoReportBadge } from '../components/TrustBadges';
@@ -326,8 +325,6 @@ function MicroYardym() {
 
   return (
     <div className="animate-fade-in min-h-screen bg-gray-50">
-      <SectionTabs />
-      
       <div className="p-4">
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
