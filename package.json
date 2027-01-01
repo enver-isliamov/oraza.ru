@@ -11,6 +11,8 @@
     "test": "node --test tests/*.test.mjs",
     "verify": "node scripts/verify-release.mjs",
     "check:fast": "node scripts/oraza-check.mjs",
+    "check:smoke:build": "node scripts/site-smoke-check.mjs --mode=build",
+    "check:smoke:live": "node scripts/site-smoke-check.mjs --mode=live --url=https://oraza.ru",
     "sync:villages": "node scripts/sync-villages-meta.mjs --write"
   },
   "dependencies": {

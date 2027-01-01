@@ -241,7 +241,7 @@ function Support() {
 
   return (
     <div className="animate-fade-in min-h-screen bg-gray-50">
-      <div className="bg-white px-4 py-4 border-b border-gray-200 sticky top-0 z-10">
+      <div className="bg-white px-4 py-4 border-b border-gray-200">
         <button
           type="button"
           onClick={() => navigate(-1)}

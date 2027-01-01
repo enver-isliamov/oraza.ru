@@ -12,7 +12,6 @@ import { useSeoMeta } from '../hooks/useSeoMeta';
 import { STATIC_SEO_ROUTES } from '../lib/seo';
 import { pickLocalizedText } from '../lib/crhTranslit';
 import type { RitualCategory } from '../types';
-import SectionTabs from '../components/SectionTabs';
 import { RitualIcon } from '../components/RitualIcon';
 
 type CategoryFilter = 'all' | RitualCategory;
@@ -55,8 +54,6 @@ function Rituals() {
 
   return (
     <div className="animate-fade-in min-h-screen bg-gray-50">
-      <SectionTabs />
-
       <div className="p-4 pb-24 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-bold text-gray-800">{t('rituals.protocols')}</h2>

@@ -11,7 +11,6 @@ import { useEthnoEvents } from '../hooks/useEthnoEvents';
 import { useSeoMeta } from '../hooks/useSeoMeta';
 import { STATIC_SEO_ROUTES } from '../lib/seo';
 import { EthnoEventRow } from '../lib/supabase';
-import SectionTabs from '../components/SectionTabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { Button } from '../components/ui/button';
 
@@ -54,8 +53,6 @@ function EthnoCalendar() {
 
   return (
     <div className="animate-fade-in min-h-screen bg-gray-50">
-      <SectionTabs />
-
       <div className="bg-white px-4 py-3 border-b border-gray-200 mt-4">
         <div className="flex items-center justify-between">
           <button onClick={() => setCurrentMonth(m => subMonths(m, 1))} className="p-2 hover:bg-gray-100 rounded-lg touch-feedback">

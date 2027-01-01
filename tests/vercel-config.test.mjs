@@ -123,3 +123,51 @@ describe('Koydeshler maps rendering safeguards', () => {
     assert.ok(iframeMatch[0].includes('title='), 'Missing title attribute on <iframe>')
   })
 })
+
+describe('Sticky header and SectionTabs layout invariants', () => {
+  it('renders Header and SectionTabs inside one sticky top-0 wrapper in Layout without overflow-y-auto on main', () => {
+    const layout = fs.readFileSync(path.join(REPO, 'src/components/Layout.tsx'), 'utf8')
+    assert.match(layout, /className="[^"]*sticky top-0[^"]*">[\s\S]*?<Header \/>[\s\S]*?<SectionTabs \/>[\s\S]*?<\/div>/)
+    const mainMatch = layout.match(/<main\b[^>]*>/)
+    assert.ok(mainMatch, 'Missing <main> element in Layout.tsx')
+    assert.equal(mainMatch[0].includes('overflow-y-auto'), false, '<main> must not use overflow-y-auto (breaks sticky chrome)')
+  })
+
+  it('keeps SectionTabs and Header non-sticky internally and falls back on Header avatar errors', () => {
+    const tabs = fs.readFileSync(path.join(REPO, 'src/components/SectionTabs.tsx'), 'utf8')
+    assert.equal(/\bsticky\b/.test(tabs), false, 'SectionTabs must not set sticky internally')
+    assert.equal(tabs.includes('top-[61px]'), false, 'SectionTabs must not hardcode top-[61px]')
+    assert.ok(tabs.includes('data-testid="section-tabs"'), 'Missing data-testid="section-tabs"')
+
+    const header = fs.readFileSync(path.join(REPO, 'src/components/Header.tsx'), 'utf8')
+    assert.equal(/\bsticky\b/.test(header), false, 'Header must not set sticky internally')
+    assert.ok(header.includes('data-testid="app-header"'), 'Missing data-testid="app-header"')
+    assert.ok(header.includes('onError='), 'Header avatar <img> must handle load errors with fallback')
+  })
+
+  it('removes duplicate SectionTabs from section pages and sticky top-0 from subpage headers', () => {
+    const sectionPages = [
+      'src/pages/Home.tsx',
+      'src/pages/VillageMeetings.tsx',
+      'src/pages/MicroYardym.tsx',
+      'src/pages/Rituals.tsx',
+      'src/pages/EthnoCalendar.tsx',
+    ]
+    for (const rel of sectionPages) {
+      const src = fs.readFileSync(path.join(REPO, rel), 'utf8')
+      assert.equal(src.includes('SectionTabs'), false, `${rel} must not import or render SectionTabs directly`)
+    }
+
+    const meetings = fs.readFileSync(path.join(REPO, 'src/pages/VillageMeetings.tsx'), 'utf8')
+    assert.ok(meetings.includes('data-testid="koydeshler-subtabs"'), 'Missing data-testid="koydeshler-subtabs"')
+    assert.ok(meetings.includes('data-testid="koydeshler-tab-directory"'), 'Missing data-testid="koydeshler-tab-directory"')
+
+    const mapComp = fs.readFileSync(path.join(REPO, 'src/components/CrimeaVillagesMap.tsx'), 'utf8')
+    assert.ok(mapComp.includes('data-testid="crimea-map-svg"'), 'Missing data-testid="crimea-map-svg"')
+
+    for (const rel of ['src/pages/Notifications.tsx', 'src/pages/PublicProfile.tsx', 'src/pages/Support.tsx']) {
+      const src = fs.readFileSync(path.join(REPO, rel), 'utf8')
+      assert.equal(src.includes('sticky top-0'), false, `${rel} must not use sticky top-0 under unified sticky Header`)
+    }
+  })
+})
